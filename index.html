@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Viabilidade de Projetos</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<!-- ESTADO VAZIO: nada definido até importar o Excel -->
+<div id="empty" class="emptyv">
+  <h1>Viabilidade de Projetos</h1>
+  <p class="sub">Importa o modelo financeiro em Excel. A app lê os parâmetros e os resultados do ficheiro e recalcula as fórmulas dele enquanto mexes nas barras.</p>
+  <label class="drop" id="drop" for="file">
+    <input type="file" id="file" accept=".xlsx,.xlsm" hidden>
+    <strong>Importar Excel (.xlsx)</strong>
+    <span>Arrasta o ficheiro para aqui ou toca para escolher. O ficheiro é lido no teu browser e não é enviado para lado nenhum.</span>
+  </label>
+  <p class="err" id="err" hidden></p>
+  <p class="priv"><b>Começa sempre do zero.</b> A app não tem contas nem servidor e não guarda nada no browser. O Excel que importares só existe enquanto a página estiver aberta. Ao recarregar, fechar ou carregar em «Fechar ficheiro», tudo desaparece e o próximo a abrir encontra este ecrã vazio.</p>
+  <div class="contract">
+    <h2>O que o Excel tem de ter</h2>
+    <div class="grid2">
+      <div class="card"><h3>Folha «Parametros»</h3><p>Uma linha por parâmetro: <b>ID · Nome · Grupo · Base · Mín · Máx · Passo · Unidade · Tipo · Fonte / justificação · Conceito · Papel</b>. A célula <b>Base</b> é o input para onde as fórmulas apontam. Percentagens como fração (0,21) com unidade «%».</p><p><b>Papel</b>: <code>horizonte</code> para o número de anos; <code>opcoes</code> para escolhas, com a Unidade «1=Venda; 2=Perpetuidade».</p></div>
+      <div class="card"><h3>Folha «Resultados»</h3><p><b>ID · Nome · Valor · Formato · Papel</b>. Formato: <code>eur</code>, <code>pct</code>, <code>anos</code>, <code>num</code>, <code>bool</code>. Papel: <code>principal</code> (o VAL), <code>tir</code>, <code>taxa</code>, <code>kpi</code>, <code>restricao</code>.</p></div>
+      <div class="card"><h3>«Cenarios» (opcional)</h3><p>ID e uma coluna por cenário, com valores absolutos; linhas «Descrição» e «Probabilidade».</p></div>
+      <div class="card"><h3>«Series» (opcional)</h3><p>Linha 1 com os anos; depois uma série por linha, com o nome na coluna A.</p></div>
+    </div>
+    <p class="note">Funções suportadas: <span id="fnlist"></span>. Exemplo de formato: <a href="exemplos/Lavandaria_HO_III.xlsx">Lavandaria (Handout III)</a>.</p>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="appv" hidden>
+  <header class="hdr">
+    <div class="ttl"><b>Viabilidade de Projetos</b><span id="fname"></span></div>
+    <div class="metric" id="metric" role="tablist" aria-label="Critério"><button data-m="p" class="on" role="tab"></button><button data-m="t" role="tab"></button></div>
+  </header>
+
+  <main class="views">
+    <!-- MODELO: o ecrã principal do esboço -->
+    <section class="view on" id="v-modelo">
+      <div class="stage" id="stage">
+        <div class="headline">
+          <div class="hl"><div class="hl-l" id="hlL"></div><div class="hl-v" id="hlV"></div><div class="hl-s" id="hlS"></div></div>
+          <button class="verdict" id="verdict"></button>
+        </div>
+        <div class="seg mini" id="viewSel"><button data-v="sup" class="on">Superfície</button><button data-v="mapa">Mapa</button><button data-v="perfil">Perfil</button><button data-v="tempo">Tempo</button></div>
+        <canvas id="cMain"></canvas>
+        <div class="cap" id="cap"></div>
+      </div>
+      <div class="sliders" id="sliders">
+        <div class="grp" id="grpSel"></div>
+        <div id="params"></div>
+      </div>
+    </section>
+
+    <section class="view" id="v-sens">
+      <div class="card"><h2 id="torTitle"></h2><div class="seg" id="torSel"><button data-d="0.1" class="on">±10%</button><button data-d="0.2">±20%</button></div><canvas id="cTor" height="360" style="margin-top:8px"></canvas><div class="legend" id="torLeg"></div></div>
+      <div class="card"><h2>Valores críticos e margem de segurança</h2><div class="tblwrap"><table id="tCrit"></table></div><p class="legend">Margem = (valor atual − valor crítico) ÷ valor atual. Os controláveis passam a condições para avançar; os de mercado, a riscos a acompanhar.</p></div>
+      <div class="key">As variáveis estudadas devem ser independentes. Uma variável que mexe em preços e custos ao mesmo tempo, como a inflação, trata-se nos cenários.<span class="ref">HO VI, p. 182 a 187</span></div>
+    </section>
+
+    <section class="view" id="v-cen">
+      <div class="scen" id="scen"></div>
+      <div class="card"><h2>Resultados</h2><div class="tblwrap"><table id="tScen"></table></div></div>
+      <div class="card"><h2>Como se calcula</h2><div class="ro" id="roScen"></div></div>
+      <div class="key">Cada cenário é uma combinação coerente de variáveis, ligada a um acontecimento externo. Sem probabilidades justificáveis, é incerteza e não risco.<span class="ref">HO VI, p. 181 e 188 a 191</span></div>
+    </section>
+
+    <section class="view" id="v-calc">
+      <div class="card"><h2>Decisão</h2><p class="big" id="vtext"></p><div class="checks" id="checks"></div></div>
+      <div class="card"><h2>Leitura do modelo</h2><div class="ro" id="roModel"></div></div>
+      <div class="card"><h2>Como se calcula</h2><p class="legend" style="margin:0 0 8px">Escolhe um resultado e segue a fórmula até aos parâmetros. Os rótulos vêm do próprio Excel.</p><div class="seg" id="traceSel"></div><div id="trace" style="margin-top:10px"></div></div>
+      <div class="card" id="serBox"><h2>Séries</h2><div class="seg" id="serSel"></div><canvas id="cSer" height="260" style="margin-top:8px"></canvas><div class="seg" id="serTg" style="margin-top:8px"><button data-k="acc">Mostrar acumulado</button></div></div>
+    </section>
+
+    <section class="view" id="v-mais">
+      <div class="card"><h2>Ficheiro</h2><div class="btns"><label class="btn" for="file2">Importar outro Excel</label><input type="file" id="file2" accept=".xlsx,.xlsm" hidden><button class="btn" id="export">Exportar Excel com estes valores</button><button class="btn" id="reset">Repor os valores do ficheiro</button><button class="btn" id="close">Fechar ficheiro e limpar tudo</button></div><p class="legend" id="exportNote"></p></div>
+      <div class="card"><h2>Importação</h2><div class="ro" id="roImp"></div></div>
+      <div class="card"><h2>Fórmulas recalculadas comparadas com o Excel</h2><div id="verif"></div></div>
+      <div class="card"><h2>Avisos</h2><div id="warns"></div></div>
+    </section>
+  </main>
+
+  <nav class="tabbar" id="tabbar"><div class="row">
+    <button data-t="modelo" class="on"><svg viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 4-7 5 6"/><path d="M3 21h18"/></svg>Modelo</button>
+    <button data-t="sens"><svg viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M6 7h12"/><path d="M8 12h8"/><path d="M5 17h14"/></svg>Sensibilidade</button>
+    <button data-t="cen"><svg viewBox="0 0 24 24"><path d="M4 18c3-8 6-8 8-4s5 4 8-6"/><circle cx="4" cy="18" r="1.2"/><circle cx="20" cy="8" r="1.2"/></svg>Cenários</button>
+    <button data-t="calc"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8"/><path d="M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h2M12 18h2"/></svg>Cálculos</button>
+    <button data-t="mais"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>Mais</button>
+  </div></nav>
+</div>
+
+<script src="js/formula.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/xlsx.js"></script>
+<script src="js/contract.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
