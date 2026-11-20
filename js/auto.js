@@ -213,7 +213,7 @@ function buildModel(book, an, chosen){
     else if(isInt){ min = Math.max(b > 0 ? 1 : -Infinity, Math.floor(b*0.5)); max = Math.ceil(b*1.5); step = 1; if(min === max) max = min + 1; }
     else { const d = isPct ? 0.5 : 0.3; min = b > 0 ? b*(1-d) : b*(1+d); max = b > 0 ? b*(1+d) : b*(1-d); step = nice((max - min)/100); min = Math.floor(min/step)*step; max = Math.ceil(max/step)*step; }
     const unid = isPct ? '%' : c.nf === 'eur' ? '€' : (c.unit && c.unit !== '%' ? c.unit : '');
-    params.push({id, nome:c.lbl, grupo, cell:c.cell, base:b, file:b, min, max, step, unid, tipo:'', papel: horiz ? 'horizonte' : '', opts:null, col,
+    params.push({id, nome:c.lbl, grupo, cell:c.cell, base:b, file:b, min, max, step, unid, tipo:'', papel: horiz ? 'horizonte' : '', int: horiz || isInt, opts:null, col,
       fonte:'Valor escrito em ' + c.cell.sheet + '!' + addr(c.cell.r, c.cell.c) + '. Intervalo da barra: ' + (horiz || isInt ? 'metade a uma vez e meia o valor' : (isPct ? '±50%' : '±30%')) + ' do valor do ficheiro.', conceito:'', auto:c.key});
   });
   // interruptores (cenário ativo, método…): botões em vez de barra; o primeiro alimenta o separador Cenários

@@ -12,7 +12,7 @@ let C = {}; // caches: só se recalcula o que mudou
 /* ---------- formatação ---------- */
 const nf = (x, d) => (typeof x === 'number' && isFinite(x) ? x : NaN).toLocaleString('pt-PT', {minimumFractionDigits:d, maximumFractionDigits:d});
 const show = v => v == null ? '—' : isErr(v) ? v.e : typeof v === 'boolean' ? (v ? 'Sim' : 'Não') : typeof v === 'number' ? (isFinite(v) ? nf(v, Math.abs(v) < 1 ? 4 : 2) : '—') : String(v);
-const meur = x => typeof x === 'number' && isFinite(x) ? (Math.abs(x) >= 1e6 ? nf(x/1e6, 2) + ' M€' : nf(x, 2) + ' €') : show(x);
+const meur = x => typeof x === 'number' && isFinite(x) ? (x = Math.abs(x) < 0.005 ? 0 : x, Math.abs(x) >= 1e6 ? nf(x/1e6, 2) + ' M€' : nf(x, 2) + ' €') : show(x);
 const pct = (x, d) => typeof x === 'number' && isFinite(x) ? nf(x*100, d == null ? 2 : d) + '%' : '—';
 const pp = x => isFinite(x) ? (x >= 0 ? '+' : '') + nf(x*100, 2) + ' p.p.' : '—';
 const decOf = s => s >= 1 ? 0 : Math.min(4, Math.max(0, Math.ceil(-Math.log10(s) - 1e-9)));
@@ -105,7 +105,7 @@ function setup(m){
   S.prob = M.scen ? M.scen.prob.map(x => Math.round(x*100)) : []; S.trace = [M.principal.cell]; S.ser = 0; S.grp = '*';
   if(!M.tir) S.metric = 'p';
   $('empty').hidden = true; $('appv').hidden = false; $('fname').textContent = FILE + (M.auto ? ' · automático' : '');
-  buildMetric(); buildParams(); buildScen(); buildSeries(); buildTraceSel(); buildAuto(); measure();
+  buildMetric(); buildParams(); buildAxes(); buildScen(); buildSeries(); buildTraceSel(); buildAuto(); measure(); $('seek').hidden = true; $('seekMsg').hidden = true;
   $('viewSel').querySelector('[data-v="tempo"]').hidden = !M.horizonte;
   $('viewSel').querySelector('[data-v="sup"]').hidden = $('viewSel').querySelector('[data-v="mapa"]').hidden = sl.length < 2;
   if(sl.length < 2 && (S.view === 'sup' || S.view === 'mapa')) S.view = 'perfil';
@@ -164,7 +164,7 @@ function buildMetric(){
   const b = $('metric').querySelectorAll('button'); b[0].textContent = M.principal.nome; b[1].textContent = M.tir ? M.tir.nome : ''; b[1].hidden = !M.tir;
   $('metric').classList.toggle('one', !M.tir);
 }
-$('metric').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if(!b || !M) return; S.metric = b.dataset.m; if(S.tab !== 'modelo') go('modelo'); full(); });
+$('metric').addEventListener('click', e => { const b = e.target.closest('[data-m]'); if(!b || !M) return; S.metric = b.dataset.m; $('seek').hidden = true; $('seekMsg').hidden = true; if(S.tab !== 'modelo') go('modelo'); full(); });
 
 /* ---------- barras ---------- */
 const TIPO = {'controlavel':'controlável', 'mercado':'mercado', 'analista':'escolha do analista'};
@@ -242,6 +242,67 @@ function headline(vd){
 }
 $('verdict').addEventListener('click', () => go('calc'));
 
+/* ---------- escolher o VAL/TIR que se quer: um parâmetro ajusta-se sozinho (o «Atingir objetivo» do Excel) ---------- */
+function parseNum(t){ let s = String(t).trim().toLowerCase().replace(/€|%|\s| /g, ''); let mul = 1;
+  const m = /(m|mil|k)$/.exec(s); if(m){ mul = m[1] === 'm' ? 1e6 : 1e3; s = s.slice(0, -m[1].length); }
+  if(s.includes(',') && s.includes('.')) s = s.replace(/\./g, '').replace(',', '.');
+  else if(s.includes(',')) s = s.replace(',', '.');
+  else if((s.match(/\./g) || []).length > 1 || /^-?\d{1,3}\.\d{3}$/.test(s)) s = s.replace(/\./g, '');
+  const x = Number(s); return s !== '' && isFinite(x) ? x*mul : NaN; }
+function openSeek(){ if(!M) return; const sl = sliders(); if(!sl.length) return;
+  const f = P(S.focus), e = ev(), tir = S.metric === 't';
+  $('seekP').innerHTML = sl.map(p => '<option value="'+esc(p.id)+'">'+esc(short(p.nome, 48))+'</option>').join('');
+  $('seekP').value = (f && !f.fixo && !f.opts ? f : sl[0]).id;
+  $('seekL').textContent = 'Quero ' + (tir ? M.tir.nome : M.principal.nome) + ' ='; $('seekU').textContent = tir ? '%' : (M.principal.fmt === 'eur' ? '€' : '');
+  $('seekIn').value = tir ? nf((isFinite(e.k) ? e.k : 0)*100, 2) : '0'; $('seekIn').placeholder = tir ? 'ex.: 12' : 'ex.: 1,5M ou 500 000';
+  $('seek').hidden = false; $('seekMsg').hidden = true; $('seekIn').focus(); $('seekIn').select(); }
+$('hlV').addEventListener('click', openSeek);
+$('seekX').addEventListener('click', () => { $('seek').hidden = true; });
+$('seek').addEventListener('keydown', e => { if(e.key === 'Escape') $('seek').hidden = true; });
+$('seek').addEventListener('submit', e => { e.preventDefault(); const tir = S.metric === 't';
+  let target = parseNum($('seekIn').value); if(!isFinite(target)){ $('seekIn').focus(); return; } if(tir) target /= 100;
+  stopAnim(); seekRun(P($('seekP').value), target, tir); });
+function seekSolve(p, target, tir){
+  const g = x => { const e = ev({[p.id]: x}), y = tir ? e.t : e.v; return isFinite(y) ? y - target : NaN; };
+  const x0 = pv(p), span = (p.max - p.min) || Math.abs(x0) || 1; let best = null, ext = {lo:Infinity, hi:-Infinity};
+  for(const w of [0, 1, 4, 15]){ const lo = p.min - span*w, hi = p.max + span*w, n = 48, xs = [], ys = [];
+    for(let i=0;i<=n;i++){ const x = lo + (hi - lo)*i/n; xs.push(x); const y = g(x); ys.push(y); if(isFinite(y)){ ext.lo = Math.min(ext.lo, y + target); ext.hi = Math.max(ext.hi, y + target); } }
+    for(let i=0;i<n;i++){ const a = ys[i], b = ys[i+1]; if(!isFinite(a) || !isFinite(b)) continue;
+      if(a === 0 || (a < 0) !== (b < 0)){ const mid = (xs[i] + xs[i+1])/2; if(!best || Math.abs(mid - x0) < Math.abs(best.mid - x0)) best = {a:xs[i], b:xs[i+1], fa:a, mid}; } }
+    if(best) break; }
+  if(!best) return {x:null, ext};
+  let {a, b, fa} = best; if(fa === 0) return {x:a, ext};
+  for(let k=0;k<70;k++){ const m = (a + b)/2, fm = g(m); if(!isFinite(fm)) break; if(fa*fm <= 0) b = m; else { a = m; fa = fm; } }
+  let x = g(a) >= 0 ? a : b; // o lado que cumpre o objetivo (VAL = 0 dá «Avançar», não −0,00 €)
+  if(p === M.horizonte || p.int){ const lo = Math.floor(x), hi = Math.ceil(x); x = Math.abs(g(lo)) <= Math.abs(g(hi)) ? lo : hi; }
+  return {x, ext};
+}
+function seekRun(p, target, tir){
+  const old = pv(p), crit = tir ? M.tir.nome : M.principal.nome, ft = v => tir ? pct(v) : fmtR(M.principal, v);
+  const {x, ext} = seekSolve(p, target, tir), msg = $('seekMsg');
+  if(x == null){ msg.className = 'seekmsg ko'; msg.hidden = false;
+    msg.innerHTML = '<span>Nenhum valor de «' + esc(p.nome) + '» dá ' + esc(crit) + ' = ' + esc(ft(target)) + '. ' + (isFinite(ext.lo) ? 'Mexendo só neste parâmetro, o ' + esc(crit) + ' fica entre ' + esc(ft(ext.lo)) + ' e ' + esc(ft(ext.hi)) + '. ' : '') + 'Experimenta outro parâmetro.</span><button class="btn" type="button" id="seekOk">OK</button>';
+    $('seekOk').onclick = () => { msg.hidden = true; }; return; }
+  let widened = false; if(x < p.min || x > p.max){ const st = p.step || 1; if(x < p.min) p.min = Math.floor(x/st)*st; if(x > p.max) p.max = Math.ceil(x/st)*st; widened = true; }
+  setV(p, x); $('seek').hidden = true; C = {};
+  if(widened){ const keep = S.focus; buildParams(); S.focus = keep; }
+  setFocus(p.id, true); full();
+  let got = tir ? ev().t : ev().v; if(Math.abs(got) < (tir ? 5e-7 : 0.005)) got = 0; const d = old !== 0 ? (x - old)/Math.abs(old) : NaN, fine = Object.assign({}, p, {step: p.int ? 1 : (p.step || 1)/100});
+  msg.className = 'seekmsg'; msg.hidden = false;
+  msg.innerHTML = '<span>Para ' + esc(crit) + ' = ' + esc(ft(got)) + ', «<b>' + esc(p.nome) + '</b>» passa de ' + esc(fmtP(p, old)) + ' para <b>' + esc(fmtP(fine, x)) + '</b>' + (isFinite(d) ? ' (' + (d >= 0 ? '+' : '') + nf(d*100, 1) + '%)' : '') + '.' + (widened ? ' Fica fora do intervalo da barra, que alarguei.' : '') + (old*x < 0 ? ' <b>Atenção:</b> o valor muda de sinal; confirma se faz sentido.' : '') + '</span><button class="btn" type="button" id="seekUndo">Desfazer</button>';
+  $('seekUndo').onclick = () => { setV(p, old); C = {}; msg.hidden = true; full(); };
+}
+
+/* ---------- eixos: escolher os parâmetros de x e y ---------- */
+function buildAxes(){ const o = sliders().map(p => '<option value="'+esc(p.id)+'">'+esc(short(p.nome, 44))+'</option>').join(''); $('axX').innerHTML = o; $('axY').innerHTML = o; }
+function paintAxes(){ const sup = S.view === 'sup' || S.view === 'mapa', sl = sliders();
+  $('axes').hidden = !(sup || S.view === 'perfil') || !sl.length; $('axYl').hidden = $('axSw').hidden = !sup || sl.length < 2;
+  const fx = S.view === 'perfil' ? (P(S.focus) && !P(S.focus).fixo && !P(S.focus).opts ? S.focus : (sl[0] || {}).id) : S.ax.x;
+  if(fx) $('axX').value = fx; if(S.ax.y) $('axY').value = S.ax.y; }
+$('axX').addEventListener('change', e => { const id = e.target.value; if(id === S.ax.y) S.ax.y = S.ax.x; S.ax.x = id; setFocus(id, true); quick(); full(); });
+$('axY').addEventListener('change', e => { const id = e.target.value; if(id === S.ax.x) S.ax.x = S.ax.y; S.ax.y = id; if(S.focus !== S.ax.x) setFocus(S.ax.x, true); quick(); full(); });
+$('axSw').addEventListener('click', () => { [S.ax.x, S.ax.y] = [S.ax.y, S.ax.x]; setFocus(S.ax.x, true); quick(); full(); });
+
 /* ---------- canvas ---------- */
 function ctxOf(cv, hh){ const dpr = window.devicePixelRatio || 1; if(hh) cv.dataset.h = hh; else if(!cv.dataset.h) cv.dataset.h = cv.getAttribute('height');
   const w = cv.clientWidth, h = +cv.dataset.h; cv.style.height = h + 'px'; cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr);
@@ -286,7 +347,7 @@ function tangent(){
   return C.tan = {key, e0:ev(), a:d(dx), b:d(dy)};
 }
 function drawStage(){
-  document.querySelectorAll('#viewSel button').forEach(b => b.classList.toggle('on', b.dataset.v === S.view));
+  document.querySelectorAll('#viewSel button').forEach(b => b.classList.toggle('on', b.dataset.v === S.view)); paintAxes();
   const cv = $('cMain'), H = stageH();
   if(S.view === 'sup' || S.view === 'mapa'){ const sd = surfData(); if(!sd){ S.view = 'perfil'; return drawStage(); }
     const tg = tangent(), ck = sd.dx.id + '/' + sd.dy.id + '/' + S.metric;

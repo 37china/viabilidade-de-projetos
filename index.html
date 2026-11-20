@@ -52,10 +52,17 @@
     <section class="view on" id="v-modelo">
       <div class="stage" id="stage">
         <div class="headline">
-          <div class="hl"><div class="hl-l" id="hlL"></div><div class="hl-v" id="hlV"></div><div class="hl-s" id="hlS"></div></div>
+          <div class="hl"><div class="hl-l" id="hlL"></div><button class="hl-v" id="hlV" title="Toca para escolher o valor que queres e ajustar um parâmetro"></button><div class="hl-s" id="hlS"></div></div>
           <button class="verdict" id="verdict"></button>
         </div>
+        <form class="seek" id="seek" hidden autocomplete="off">
+          <div class="seek-r"><label for="seekIn" id="seekL">Quero VAL =</label><input id="seekIn" inputmode="decimal" spellcheck="false"><span id="seekU">€</span></div>
+          <div class="seek-r"><label for="seekP">ajustando</label><select id="seekP"></select></div>
+          <div class="seek-r"><button class="btn pri" type="submit">Ajustar</button><button class="btn" type="button" id="seekX">Cancelar</button></div>
+        </form>
+        <div class="seekmsg" id="seekMsg" hidden></div>
         <div class="seg mini" id="viewSel"><button data-v="sup" class="on">Superfície</button><button data-v="mapa">Mapa</button><button data-v="perfil">Perfil</button><button data-v="tempo">Tempo</button></div>
+        <div class="axes" id="axes"><label><span>x</span><select id="axX"></select></label><button type="button" id="axSw" title="Trocar os eixos" aria-label="Trocar os eixos">⇄</button><label id="axYl"><span>y</span><select id="axY"></select></label></div>
         <canvas id="cMain"></canvas>
         <div class="cap" id="cap"></div>
       </div>
