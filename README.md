@@ -4,7 +4,7 @@ App web para explorar a viabilidade de um projeto de investimento a partir do mo
 
 A app começa vazia: não tem parâmetros nem números definidos. Quando importas um `.xlsx`, ela:
 
-- lê os parâmetros e os resultados do ficheiro;
+- encontra o VAL, a TIR, a taxa e os pressupostos de que dependem, em **qualquer Excel**, ou segue as folhas `Parametros` e `Resultados` se existirem;
 - recalcula as fórmulas do próprio Excel no browser, sem servidor e sem enviar o ficheiro para lado nenhum;
 - cria os ecrãs de decisão, sensibilidade, cenários e superfícies.
 
@@ -52,9 +52,24 @@ No computador, o modelo fica à esquerda e as barras à direita.
 Para publicar a app já carregada com um projeto, define `window.VP_EMBED` antes dos scripts. Usa o `.xlsx` em base64 e, opcionalmente, `window.VP_EMBED_NAME`. Ao abrir, a app importa esse ficheiro.
 
 
-## Como preparar o Excel
+## Qualquer Excel: deteção automática
 
-### Folha `Parametros` (obrigatória)
+Não é preciso preparar o ficheiro. Sem as folhas `Parametros` e `Resultados`, a app:
+
+1. **Encontra os resultados** pelas células com rótulo VAL (ou VPL, NPV), TIR, TIRM, IRP, PRI/payback, WACC, Ku e Ke, com o número à direita ou por baixo. Também reconhece fórmulas com `VAL()`/`NPV()` e `TIR()`/`IRR()`. O VAL principal é escolhido pela folha, pelo rótulo (económico antes do acionista) e por quantas células dependem dele.
+2. **Encontra a taxa** no primeiro argumento do `VAL()`, ou num Ku/WACC/Ke que alimente o VAL.
+3. **Segue as fórmulas do VAL** até aos valores escritos à mão, que são os pressupostos. Ficam de fora os zeros, os anos e os períodos (0, 1, 2…).
+4. **Mede o efeito de +10%** em cada pressuposto e põe barras nos 12 que mais mexem no VAL. Valores na mesma linha ao longo dos anos (ex.: preço por ano) passam a uma só barra de variação.
+5. **Interruptores** como «Cenário ativo» (índice de `ESCOLHER()`) aparecem como botões e alimentam o separador Cenários.
+6. **Séries:** os intervalos que o VAL e a TIR leem (os cash-flows).
+
+Em **Mais → Simulador** escolhes o critério principal (por exemplo, o VAL do acionista) e marcas os pressupostos que queres com barra. Num ficheiro com as folhas da app, há um botão para ignorá-las e usar a deteção automática.
+
+**Limites:** fórmulas com funções que a app não calcula ficam com o valor guardado pelo Excel e não reagem às barras (a app diz quais são). As tabelas de dados ficam com os valores guardados; a sensibilidade é feita pela app. As referências circulares fecham com o último valor do Excel.
+
+## Folhas opcionais, para controlar o simulador
+
+### Folha `Parametros`
 
 Uma linha por parâmetro, com estas colunas no cabeçalho (a ordem não importa):
 

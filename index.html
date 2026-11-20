@@ -14,16 +14,22 @@
 <!-- ESTADO VAZIO: nada definido até importar o Excel -->
 <div id="empty" class="emptyv">
   <h1>Viabilidade de Projetos</h1>
-  <p class="sub">Importa o modelo financeiro em Excel. A app lê os parâmetros e os resultados do ficheiro e recalcula as fórmulas dele enquanto mexes nas barras.</p>
+  <p class="sub">Importa qualquer modelo de avaliação de projetos em Excel. A app encontra o VAL, a TIR e os pressupostos de que dependem, cria as barras e recalcula as fórmulas do próprio ficheiro enquanto mexes nelas.</p>
   <label class="drop" id="drop" for="file">
     <input type="file" id="file" accept=".xlsx,.xlsm" hidden>
     <strong>Importar Excel (.xlsx)</strong>
     <span>Arrasta o ficheiro para aqui ou toca para escolher. O ficheiro é lido no teu browser e não é enviado para lado nenhum.</span>
   </label>
+  <p class="busy" id="busy" hidden></p>
   <p class="err" id="err" hidden></p>
   <p class="priv"><b>Começa sempre do zero.</b> A app não tem contas nem servidor e não guarda nada no browser. O Excel que importares só existe enquanto a página estiver aberta. Ao recarregar, fechar ou carregar em «Fechar ficheiro», tudo desaparece e o próximo a abrir encontra este ecrã vazio.</p>
   <div class="contract">
-    <h2>O que o Excel tem de ter</h2>
+    <h2>Como a app lê o Excel</h2>
+    <div class="grid2">
+      <div class="card"><h3>Qualquer Excel</h3><p>Sem preparar nada. A app procura as células com o rótulo <b>VAL</b> (ou VPL, NPV) e <b>TIR</b>, ou fórmulas com VAL() e TIR(). Depois segue as fórmulas do VAL até aos valores escritos à mão, mede o efeito de +10% em cada um e põe barras nos 12 que mais pesam. Em <b>Mais → Simulador</b> escolhes o critério principal e os pressupostos.</p></div>
+      <div class="card"><h3>Ou com as folhas da app</h3><p>Para controlar nomes, intervalos, fontes e cenários, acrescenta as folhas abaixo. Se existirem, a app segue-as.</p></div>
+    </div>
+    <h2 style="margin-top:18px">Folhas opcionais</h2>
     <div class="grid2">
       <div class="card"><h3>Folha «Parametros»</h3><p>Uma linha por parâmetro: <b>ID · Nome · Grupo · Base · Mín · Máx · Passo · Unidade · Tipo · Fonte / justificação · Conceito · Papel</b>. A célula <b>Base</b> é o input para onde as fórmulas apontam. Percentagens como fração (0,21) com unidade «%».</p><p><b>Papel</b>: <code>horizonte</code> para o número de anos; <code>opcoes</code> para escolhas, com a Unidade «1=Venda; 2=Perpetuidade».</p></div>
       <div class="card"><h3>Folha «Resultados»</h3><p><b>ID · Nome · Valor · Formato · Papel</b>. Formato: <code>eur</code>, <code>pct</code>, <code>anos</code>, <code>num</code>, <code>bool</code>. Papel: <code>principal</code> (o VAL), <code>tir</code>, <code>taxa</code>, <code>kpi</code>, <code>restricao</code>.</p></div>
@@ -81,6 +87,7 @@
 
     <section class="view" id="v-mais">
       <div class="card"><h2>Ficheiro</h2><div class="btns"><label class="btn" for="file2">Importar outro Excel</label><input type="file" id="file2" accept=".xlsx,.xlsm" hidden><button class="btn" id="export">Exportar Excel com estes valores</button><button class="btn" id="reset">Repor os valores do ficheiro</button><button class="btn" id="close">Fechar ficheiro e limpar tudo</button></div><p class="legend" id="exportNote"></p></div>
+      <div class="card"><h2>Simulador</h2><div id="autoCfg"></div></div>
       <div class="card"><h2>Importação</h2><div class="ro" id="roImp"></div></div>
       <div class="card"><h2>Fórmulas recalculadas comparadas com o Excel</h2><div id="verif"></div></div>
       <div class="card"><h2>Avisos</h2><div id="warns"></div></div>
@@ -97,9 +104,11 @@
 </div>
 
 <script src="js/formula.js"></script>
+<script src="js/funcs.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/xlsx.js"></script>
 <script src="js/contract.js"></script>
+<script src="js/auto.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

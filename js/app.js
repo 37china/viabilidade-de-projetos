@@ -5,7 +5,7 @@
 const $ = id => document.getElementById(id);
 const {isErr, parse, addr} = FX;
 const REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-let SRC = null, M = null, BOOK = null, FILE = '', TEVAL = 0.5;
+let SRC = null, M = null, BOOK = null, FILE = '', TEVAL = 0.5, LAST = null;
 const S = {metric:'p', view:'sup', tab:'modelo', grp:'*', focus:null, ax:{x:null, y:null}, tor:0.1, prob:[], cam:{yaw:-0.75, pitch:0.5}, anim:null, ser:0, serAcc:false, trace:[], verif:null};
 let C = {}; // caches: só se recalcula o que mudou
 
@@ -71,34 +71,72 @@ function critical(p){
 function critApprox(p, z){ for(let k=0;k<z.xs.length-1;k++){ const a = z.es[k].v, b = z.es[k+1].v; if(isFinite(a) && isFinite(b) && (a < 0) !== (b < 0)){ const x = z.xs[k] + (z.xs[k+1]-z.xs[k])*a/(a-b); return p === M.horizonte ? snap(p, Math.ceil((x - p.min)/p.step)*p.step + p.min) : x; } } return null; }
 
 /* ---------- importação ---------- */
-async function load(file){
-  $('err').hidden = true;
+async function load(file, opt){
+  opt = opt || {}; $('err').hidden = true; busy('A ler o ficheiro…');
   try {
-    const buf = await file.arrayBuffer();
-    const src = await VP.readXlsx(buf), m = VP.readContract(src.book);
-    SRC = src; M = m; BOOK = src.book; FILE = file.name.replace(/\.(xlsx|xlsm)$/i, ''); C = {};
-    M.params.forEach(p => p.base = pv(p));
+    const buf = await file.arrayBuffer(); await pause();
+    const src = await VP.readXlsx(buf); LAST = file;
+    SRC = src; BOOK = src.book; FILE = file.name.replace(/\.(xlsx|xlsm)$/i, ''); C = {};
     // verificação: recalcular tudo e comparar com o que o Excel guardou
-    let n = 0; const bad = [], unk = new Set();
+    busy('A recalcular as fórmulas…'); await pause();
+    let n = 0; const bad = [];
     for(const [name, s] of BOOK.sheets) for(const [k, cell] of s.cells){ if(cell.text == null) continue; n++; const r = Math.floor(k/16384), c = k % 16384;
       const v = BOOK.value(name, r, c), w = cell.cached;
-      if(cell.ast) collectFns(cell.ast, unk);
       const ok = typeof w === 'number' ? (typeof v === 'number' && Math.abs(v - w) <= Math.max(0.01, 1e-7*Math.abs(w))) : w == null ? true : (isErr(w) ? isErr(v) && v.e === w.e : String(v) === String(w));
       if(!ok) bad.push({sheet:name, r, c, f:cell.text, v, w}); }
-    S.verif = {n, bad, unk:[...unk].filter(f => !VP.FUNCOES.includes(f))};
-    const sp = sliders()[0], t0 = performance.now(); for(let i=0;i<10;i++) ev(sp ? {[sp.id]: sp.base + (i%2 ? sp.step : 0)} : {}); TEVAL = Math.max(0.05, (performance.now() - t0)/10);
-    const sl = sliders(), nh = sl.filter(p => p !== M.horizonte);
-    S.focus = (nh[0] || sl[0] || {}).id; S.ax.x = S.focus; S.ax.y = (nh[1] || sl.find(p => p.id !== S.focus) || {}).id;
-    S.prob = M.scen ? M.scen.prob.map(x => Math.round(x*100)) : []; S.trace = [M.principal.cell]; S.ser = 0; S.grp = '*';
-    if(!M.tir) S.metric = 'p';
-    $('empty').hidden = true; $('appv').hidden = false; $('fname').textContent = FILE;
-    buildMetric(); buildParams(); buildScen(); buildSeries(); buildTraceSel(); measure();
-    $('viewSel').querySelector('[data-v="tempo"]').hidden = !M.horizonte;
-    $('viewSel').querySelector('[data-v="sup"]').hidden = $('viewSel').querySelector('[data-v="mapa"]').hidden = sl.length < 2;
-    if(sl.length < 2 && (S.view === 'sup' || S.view === 'mapa')) S.view = 'perfil';
-    $('tabbar').querySelector('[data-t="cen"]').hidden = !M.scen;
-    setTab(location.hash.slice(1) || 'modelo');
-  } catch(e){ console.error(e); $('err').textContent = 'Não consegui ler o ficheiro: ' + e.message; $('err').hidden = false; $('empty').hidden = false; $('appv').hidden = true; }
+    const unk = new Set(); for(const [, why] of BOOK.frozen){ const m = /suportada: (.*)$/.exec(why); if(m) m[1].split(', ').forEach(f => unk.add(f)); }
+    S.verif = {n, bad, unk:[...unk], frozen:BOOK.frozen.size, cycles:BOOK.cycles.size};
+    let m = null;
+    if(!opt.auto){ try { m = VP.readContract(BOOK); } catch(e){ if(!/Não encontrei a folha/.test(e.message)) throw e; } }
+    if(m) m.hasContract = true;
+    else { const an = await VP.autoAnalyze(BOOK, {onProgress: (t) => busy(t)}); m = VP.autoBuild(BOOK, an); m.hasContract = hasContract(BOOK); }
+    setup(m);
+  } catch(e){ console.error(e); busy(null); $('err').textContent = 'Não consegui ler o ficheiro: ' + e.message; $('err').hidden = false; $('empty').hidden = false; $('appv').hidden = true; }
+}
+const hasContract = b => !!((b.findSheet('Parametros') || b.findSheet('Parâmetros')) && b.findSheet('Resultados'));
+const pause = () => new Promise(r => setTimeout(r, 0));
+function busy(t){ const b = $('busy'); if(!b) return; b.hidden = !t; if(t) b.textContent = t; }
+function setup(m){
+  M = m; C = {}; busy(null);
+  M.params.forEach(p => p.base = pv(p));
+  const sp = sliders()[0], t0 = performance.now(); for(let i=0;i<10;i++) ev(sp ? {[sp.id]: sp.base + (i%2 ? sp.step : 0)} : {}); TEVAL = Math.max(0.05, (performance.now() - t0)/10);
+  const sl = sliders(), nh = sl.filter(p => p !== M.horizonte);
+  S.focus = (nh[0] || sl[0] || {}).id; S.ax.x = S.focus; S.ax.y = (nh[1] || sl.find(p => p.id !== S.focus) || {}).id;
+  S.prob = M.scen ? M.scen.prob.map(x => Math.round(x*100)) : []; S.trace = [M.principal.cell]; S.ser = 0; S.grp = '*';
+  if(!M.tir) S.metric = 'p';
+  $('empty').hidden = true; $('appv').hidden = false; $('fname').textContent = FILE + (M.auto ? ' · automático' : '');
+  buildMetric(); buildParams(); buildScen(); buildSeries(); buildTraceSel(); buildAuto(); measure();
+  $('viewSel').querySelector('[data-v="tempo"]').hidden = !M.horizonte;
+  $('viewSel').querySelector('[data-v="sup"]').hidden = $('viewSel').querySelector('[data-v="mapa"]').hidden = sl.length < 2;
+  if(sl.length < 2 && (S.view === 'sup' || S.view === 'mapa')) S.view = 'perfil';
+  $('tabbar').querySelector('[data-t="cen"]').hidden = !M.scen;
+  setTab(location.hash.slice(1) || 'modelo');
+}
+
+/* ---------- simulador automático: escolher o critério e os pressupostos ---------- */
+function buildAuto(){
+  const box = $('autoCfg'); if(!box) return;
+  if(!M.auto){ box.innerHTML = '<p class="legend" style="margin:0 0 10px">O simulador segue as folhas Parametros e Resultados deste ficheiro.</p><div class="btns"><button class="btn" id="goAuto">Criar o simulador automaticamente</button></div><p class="legend">Ignora essas folhas e deteta sozinho o VAL, a TIR e os pressupostos.</p>';
+    $('goAuto').onclick = () => load(LAST, {auto:true}); return; }
+  const an = M.auto, on = new Set(M.params.map(p => p.auto)), V0 = an.info.V0;
+  let h = '<label class="legend" for="autoPrin">Critério principal</label><select id="autoPrin" class="sel">' + an.vals.map(x => '<option value="'+esc(x.key)+'"'+(x.key === an.principal.key ? ' selected' : '')+'>'+esc(short(x.lbl, 50))+' · '+esc(x.sheet+'!'+addr(+x.key.split('\u0001')[1], +x.key.split('\u0001')[2]))+' · '+esc(meur(BOOK.value(x.sheet, +x.key.split('\u0001')[1], +x.key.split('\u0001')[2])))+'</option>').join('') + '</select>';
+  h += '<p class="legend">Os pressupostos estão ordenados pelo efeito de +10% no ' + esc(M.principal.nome) + '. Marca os que queres com barra.</p><div class="tblwrap" style="max-height:420px;overflow:auto"><table id="autoTbl"><tr><th></th><th style="text-align:left">Pressuposto</th><th>Célula</th><th>Valor</th><th>+10% →</th></tr>';
+  an.inputs.forEach((c, i) => { const cell = c.group ? c.members[0] : c.cell, ref = cell.sheet + '!' + addr(cell.r, cell.c) + (c.group ? ' (+' + (c.members.length - 1) + ')' : '');
+    h += '<tr'+(i >= 40 ? ' class="more" hidden' : '')+'><td><input type="checkbox" data-k="'+esc(c.key)+'"'+(on.has(c.key) ? ' checked' : '')+'></td><td class="l">'+esc(short(c.lbl + (c.group ? ' (todos os períodos)' : ''), 60))+'</td><td>'+esc(ref)+'</td><td>'+esc(c.group ? '—' : c.nf === 'pct' ? pct(c.base) : show(c.base))+'</td><td class="'+(c.imp >= 0 ? 'pos' : 'neg')+'">'+esc((c.imp >= 0 ? '+' : '') + meur(c.imp))+'</td></tr>'; });
+  h += '</table></div>' + (an.inputs.length > 40 ? '<p class="legend"><button class="btn" id="autoMore">Mostrar os ' + an.inputs.length + '</button></p>' : '');
+  h += '<div class="btns"><button class="btn" id="autoApply">Aplicar</button><button class="btn" id="autoTop">Os 12 com mais impacto</button>' + (M.hasContract ? '<button class="btn" id="goContract">Usar as folhas Parametros e Resultados</button>' : '') + '</div>';
+  const I = an.info; h += '<p class="legend">' + I.total + ' valores escritos à mão alimentam o ' + esc(M.principal.nome) + '; ' + an.inputs.length + ' mexem nele. ' + (I.zeros ? I.zeros + ' zeros e ' : '') + (I.times ? I.times + ' anos/períodos ' : '') + 'ficaram de fora.</p>';
+  box.innerHTML = h;
+  if($('autoMore')) $('autoMore').onclick = () => { box.querySelectorAll('tr.more').forEach(r => r.hidden = false); $('autoMore').remove(); };
+  $('autoTop').onclick = () => { const top = new Set(an.inputs.slice(0, 12).map(c => c.key)); box.querySelectorAll('input[data-k]').forEach(x => x.checked = top.has(x.dataset.k)); };
+  $('autoApply').onclick = () => rebuildAuto($('autoPrin').value, [...box.querySelectorAll('input[data-k]:checked')].map(x => x.dataset.k));
+  if($('goContract')) $('goContract').onclick = () => load(LAST);
+}
+async function rebuildAuto(prin, keys){
+  stopAnim(); M.params.forEach(p => setV(p, p.file)); let an = M.auto;
+  if(prin !== an.principal.key){ VP.autoReset(BOOK, an); $('autoCfg').innerHTML = '<p class="legend" id="busy2">A medir o impacto no novo critério…</p>'; await pause(); an = await VP.autoAnalyze(BOOK, {principal:prin, onProgress: t => { const b = $('busy2'); if(b) b.textContent = t; }}); keys = null; }
+  if(keys && !keys.length) keys = null;
+  const m = VP.autoBuild(BOOK, an, keys); m.hasContract = M.hasContract; setup(m); go('modelo');
 }
 function collectFns(n, set){ if(!n || typeof n !== 'object') return; if(n.t === 'call') set.add(n.fn); for(const k of ['a','b']) if(n[k]) collectFns(n[k], set); if(n.args) n.args.forEach(a => collectFns(a, set)); }
 ['file','file2'].forEach(id => $(id).addEventListener('change', e => { if(e.target.files[0]) load(e.target.files[0]); e.target.value = ''; }));
@@ -108,13 +146,13 @@ const drop = $('drop');
 drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if(f) load(f); });
 $('fnlist').textContent = VP.FUNCOES.join(', ');
 $('export').addEventListener('click', async () => {
-  const changes = M.params.filter(p => pv(p) !== p.file).map(p => ({sheet:p.cell.sheet, r:p.cell.r, c:p.cell.c, v:pv(p)}));
+  const changes = []; M.params.filter(p => pv(p) !== p.file).forEach(p => { if(p.members) p.members.forEach(m => changes.push({sheet:m.sheet, r:m.r, c:m.c, v:m.base*(1 + pv(p))})); else changes.push({sheet:p.cell.sheet, r:p.cell.r, c:p.cell.c, v:pv(p)}); });
   const blob = await VP.writeXlsx(SRC, changes, (s, r, c) => BOOK.value(s, r, c)), name = FILE + ' (valores da app).xlsx';
   // dentro do Claude a transferência passa pela confirmação do próprio Claude; fora dele, ligação normal
   const dl = window.claude && window.claude.use ? await window.claude.use('downloads').catch(() => null) : null;
   if(dl){ try { await dl.save({filename:name, data:blob}); } catch(e){ if(e && e.code !== 'declined') $('exportNote').textContent = 'Não foi possível transferir aqui (' + (e.code || e.message) + ').'; return; } }
   else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
-  $('exportNote').textContent = changes.length ? changes.length + ' parâmetros alterados escritos na coluna Base; as fórmulas ficam como estavam e os valores vêm recalculados.' : 'Sem alterações face ao ficheiro: o Excel exportado é igual ao original.';
+  $('exportNote').textContent = changes.length ? changes.length + ' células de pressupostos alteradas; as fórmulas ficam como estavam e os valores vêm recalculados.' : 'Sem alterações face ao ficheiro: o Excel exportado é igual ao original.';
 });
 $('reset').addEventListener('click', () => { stopAnim(); M.params.forEach(p => setV(p, p.file)); full(); });
 // fechar: recarregar a página sem o endereço do separador. Nada fica em memória, e a app não guarda nada no browser.
@@ -498,13 +536,14 @@ function cenarios(){
 function mais(){
   const V = S.verif;
   $('roImp').innerHTML = rows([
-    {f:'<b>Ficheiro</b>', n:esc(FILE)}, {f:'<b>Folhas</b>', n:esc([...BOOK.sheets.keys()].join(', '))},
+    {f:'<b>Ficheiro</b>', n:esc(FILE)}, {f:'<b>Folhas</b>', n:esc([...BOOK.sheets.keys()].filter(x => x !== '__app').join(', '))},
     {f:'<b>Parâmetros</b> (com barra · fixos · escolhas)', n:sliders().length + ' · ' + M.params.filter(p => p.fixo).length + ' · ' + M.params.filter(p => p.opts).length},
     {f:'<b>Resultados</b> (critério principal: ' + esc(M.principal.nome) + ')', n:String(M.results.length)},
     {f:'<b>Horizonte</b>', n:M.horizonte ? esc(M.horizonte.nome) : 'não definido'}, {f:'<b>Cenários</b>', n:M.scen ? M.scen.names.length + '' : 'sem folha'}, {f:'<b>Séries</b>', n:M.series ? M.series.rows.length + '' : 'sem folha'},
     {f:'<b>Tempo de um recálculo</b> (define o detalhe das grelhas)', n:nf(TEVAL, 2) + ' ms'} ]);
   let h = V.bad.length ? '<p class="ko">' + V.bad.length + ' de ' + V.n + ' fórmulas dão um valor diferente do que o Excel guardou.</p>' : '<p class="ok">Todas as ' + V.n + ' fórmulas dão o mesmo valor que o Excel guardou.</p>';
-  if(V.unk.length) h += '<p class="ko">Funções não suportadas: ' + esc(V.unk.join(', ')) + '. Substitui-as por funções da lista ou por cálculos explícitos.</p>';
+  if(V.frozen) h += '<p class="ko">' + V.frozen + ' fórmulas ' + (V.unk.length ? 'usam funções que a app não calcula (' + esc(V.unk.join(', ')) + ')' : 'não puderam ser lidas') + '. Ficam com o valor que o Excel guardou e não reagem às barras.</p>';
+  if(V.cycles) h += '<p class="ko">' + V.cycles + ' células têm referências circulares; a app fecha o ciclo com o último valor guardado pelo Excel.</p>';
   if(V.bad.length){ h += '<div class="tblwrap"><table><tr><th>Célula</th><th style="text-align:left">Fórmula</th><th>App</th><th>Excel</th></tr>' + V.bad.slice(0, 40).map(b => '<tr><td>'+esc(b.sheet+'!'+addr(b.r, b.c))+'</td><td class="l" style="font-family:var(--mono);font-size:12px">='+esc(b.f)+'</td><td>'+esc(show(b.v))+'</td><td>'+esc(show(b.w))+'</td></tr>').join('') + '</table></div>'; }
   $('verif').innerHTML = h;
   $('warns').innerHTML = M.warn.length ? '<ul>' + M.warn.map(w => '<li>' + esc(w) + '</li>').join('') + '</ul>' : '<p class="ok">Sem avisos.</p>';

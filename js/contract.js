@@ -13,6 +13,10 @@ function findHeader(book, sheet, must){
   return null;
 }
 const col = (h, ...keys) => { for(const k of keys){ const hit = Object.keys(h.cols).find(x => x === k || x.startsWith(k)); if(hit) return h.cols[hit]; } return null; };
+function parseRef(t){ // "Pressupostos!C12", "'Custo do capital'!$C$9"
+  const m = /^\s*=?\s*(?:'((?:[^']|'')+)'|([^!]+))!\$?([A-Za-z]{1,3})\$?(\d+)\s*$/.exec(String(t == null ? '' : t)); if(!m) return null;
+  let c = 0; for(const ch of m[3].toUpperCase()) c = c*26 + ch.charCodeAt(0) - 64;
+  return {sheet:(m[1] ? m[1].replace(/''/g, "'") : m[2]).trim(), r:+m[4], c}; }
 function parseOptions(u){ // "1=Venda; 2=Perpetuidade"
   const out = []; String(u || '').split(/[;|]/).forEach(p => { const m = /^\s*(-?\d+(?:[.,]\d+)?)\s*[=:]\s*(.+)$/.exec(p); if(m) out.push({v:parseFloat(m[1].replace(',','.')), label:m[2].trim()}); }); return out; }
 
@@ -21,16 +25,21 @@ function readContract(book){
   // Parametros
   const hp = findHeader(book, 'Parametros', ['id','base']) || findHeader(book, 'Parâmetros', ['id','base']);
   if(!hp) throw new Error('Não encontrei a folha "Parametros" com as colunas ID e Base.');
-  const C = {id:col(hp,'id'), nome:col(hp,'nome'), grupo:col(hp,'grupo'), base:col(hp,'base'), min:col(hp,'min'), max:col(hp,'max'), passo:col(hp,'passo'), unid:col(hp,'unidade'), tipo:col(hp,'tipo'), fonte:col(hp,'fonte'), conc:col(hp,'conceito'), papel:col(hp,'papel')};
+  const C = {id:col(hp,'id'), nome:col(hp,'nome'), grupo:col(hp,'grupo'), base:col(hp,'base'), min:col(hp,'min'), max:col(hp,'max'), passo:col(hp,'passo'), unid:col(hp,'unidade'), tipo:col(hp,'tipo'), fonte:col(hp,'fonte'), conc:col(hp,'conceito'), papel:col(hp,'papel'), celula:col(hp,'celula')};
   const get = (r, c) => c ? book.value(hp.sheet, r, c) : null;
   let k = 0;
   for(let r=hp.row+1;r<=hp.s.maxR;r++){
-    const id = get(r, C.id); if(id == null || id === '') continue;
-    const base = get(r, C.base); if(typeof base !== 'number'){ warn.push('Parâmetro ' + id + ': a coluna Base não tem um número (ignorado).'); continue; }
-    const cellBase = book.getCell(hp.sheet, r, C.base); if(cellBase && cellBase.text){ warn.push('Parâmetro ' + id + ': a célula Base tem uma fórmula; a app vai substituí-la por um valor quando mexeres na barra.'); }
+    const id = get(r, C.id); if(id == null || id === ''){ if(M.params.length) break; continue; }
+    // coluna Célula (opcional): a barra altera a célula indicada (ex.: Pressupostos!C12) em vez da coluna Base
+    let target = {sheet:hp.sheet, r, c:C.base};
+    const ref = C.celula ? parseRef(get(r, C.celula)) : null;
+    if(ref && book.findSheet(ref.sheet)) target = {sheet:book.findSheet(ref.sheet).name, r:ref.r, c:ref.c};
+    else if(C.celula && get(r, C.celula)) warn.push('Parâmetro ' + id + ': a coluna Célula não tem um endereço válido (uso a coluna Base).');
+    const base = book.value(target.sheet, target.r, target.c); if(typeof base !== 'number'){ warn.push('Parâmetro ' + id + ': a coluna Base não tem um número (ignorado).'); continue; }
+    const cellBase = book.getCell(target.sheet, target.r, target.c); if(cellBase && cellBase.text){ warn.push('Parâmetro ' + id + ': a célula ' + target.sheet + '!' + root.FX.addr(target.r, target.c) + ' tem uma fórmula; a app vai substituí-la por um valor quando mexeres na barra.'); }
     const unid = String(get(r, C.unid) || ''), papel = norm(get(r, C.papel)), opts = papel === 'opcoes' ? parseOptions(unid) : null;
     let min = get(r, C.min), max = get(r, C.max), step = get(r, C.passo);
-    const p = {id:String(id), nome:String(get(r, C.nome) || id), grupo:String(get(r, C.grupo) || 'Parâmetros'), cell:{sheet:hp.sheet, r, c:C.base}, base, file:base,
+    const p = {id:String(id), nome:String(get(r, C.nome) || id), grupo:String(get(r, C.grupo) || 'Parâmetros'), cell:target, base, file:base,
       min: typeof min === 'number' ? min : null, max: typeof max === 'number' ? max : null, step: typeof step === 'number' && step > 0 ? step : null,
       unid: opts ? '' : unid, tipo: norm(get(r, C.tipo)), fonte:String(get(r, C.fonte) || ''), conceito:String(get(r, C.conc) || ''), papel, opts, col: PALETTE[k++ % PALETTE.length]};
     if(opts && opts.length){ p.min = Math.min(...opts.map(o=>o.v)); p.max = Math.max(...opts.map(o=>o.v)); p.step = 1; }
@@ -59,7 +68,7 @@ function readContract(book){
   if(hc){ const idc = col(hc, 'id'), names = [], cols = [];
     for(let c=1;c<=hc.s.maxC;c++){ if(c === idc) continue; const v = book.value(hc.sheet, hc.row, c); if(typeof v === 'string' && v.trim()){ names.push(v.trim()); cols.push(c); } }
     const sc = {names, desc:names.map(()=>''), prob:names.map(()=>1/names.length), values:{}};
-    for(let r=hc.row+1;r<=hc.s.maxR;r++){ const id = book.value(hc.sheet, r, idc); if(id == null || id === '') continue; const nid = norm(id);
+    for(let r=hc.row+1;r<=hc.s.maxR;r++){ const id = book.value(hc.sheet, r, idc); if(id == null || id === '') break; const nid = norm(id);
       const row = cols.map(c => book.value(hc.sheet, r, c));
       if(nid.startsWith('prob')) sc.prob = row.map(x => typeof x === 'number' ? x : 0);
       else if(nid.startsWith('descr')) sc.desc = row.map(x => x == null ? '' : String(x));

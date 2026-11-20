@@ -20,7 +20,12 @@ function tokenize(src){
     if(/\s/.test(ch)){ i++; continue; }
     if(ch === '"'){ let j = i+1, out = ''; while(j < s.length){ if(s[j] === '"'){ if(s[j+1] === '"'){ out += '"'; j += 2; continue; } break; } out += s[j++]; } t.push({k:'str', v:out}); i = j+1; continue; }
     if(ch === '#'){ const m = /^#(DIV\/0!|VALUE!|REF!|NAME\?|N\/A|NUM!|NULL!)/.exec(rest); if(m){ t.push({k:'err', v:m[0]}); i += m[0].length; continue; } }
-    let m = /^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/.exec(rest);
+    // colunas e linhas inteiras: A:A, $B:$D, Folha!3:3
+    let m = /^(?:(?:'((?:[^']|'')+)'|([A-Za-z_\u00C0-\u024F][\w.\u00C0-\u024F]*))!)?\$?([A-Za-z]{1,3}):\$?([A-Za-z]{1,3})(?![\w(])/.exec(rest);
+    if(m){ t.push({k:'ref', sheet: m[1] ? m[1].replace(/''/g,"'") : (m[2] || null), a:{c:colToNum(m[3]), r:1, ac:true, ar:true}, b:{c:colToNum(m[4]), r:1048576, ac:true, ar:true}}); i += m[0].length; continue; }
+    m = /^(?:(?:'((?:[^']|'')+)'|([A-Za-z_\u00C0-\u024F][\w.\u00C0-\u024F]*))!)?\$?(\d+):\$?(\d+)(?![\w(.])/.exec(rest);
+    if(m){ t.push({k:'ref', sheet: m[1] ? m[1].replace(/''/g,"'") : (m[2] || null), a:{c:1, r:+m[3], ac:true, ar:true}, b:{c:16384, r:+m[4], ac:true, ar:true}}); i += m[0].length; continue; }
+    m = /^(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?/.exec(rest);
     if(m && !/^[A-Za-z]/.test(rest.slice(m[0].length))){ t.push({k:'num', v:parseFloat(m[0])}); i += m[0].length; continue; }
     m = RE_REF.exec(rest);
     if(m && !/^[\w(]/.test(rest.slice(m[0].length))){

@@ -58,17 +58,26 @@ async function readXlsx(buf){
   const sst = []; const sstText = await zip.text('xl/sharedStrings.xml');
   if(sstText) kids(xml(sstText), 'si').forEach(si => sst.push(txt(si)));
   const book = new root.VP.Book(), sheets = [];
+  // formatos numéricos (para saber se um valor é percentagem ou euros)
+  const xfKind = []; const stText = await zip.text('xl/styles.xml');
+  if(stText){ const st = xml(stText), codes = {};
+    kids(st, 'numFmt').forEach(n => codes[n.getAttribute('numFmtId')] = n.getAttribute('formatCode') || '');
+    const cx = st.getElementsByTagName('cellXfs')[0];
+    if(cx) Array.from(cx.childNodes).filter(n => n.nodeName === 'xf' || n.localName === 'xf').forEach(xf => { const id = +xf.getAttribute('numFmtId'), code = codes[id] || '';
+      xfKind.push(id === 9 || id === 10 || /%/.test(code.replace(/"[^"]*"/g, '')) ? 'pct' : (id >= 5 && id <= 8) || id === 44 || /€|EUR/.test(code) ? 'eur' : id === 1 || id === 3 || /^#,##0(;|$)|^0(;|$)/.test(code) ? 'int' : null); }); }
   for(const s of kids(wbXml, 'sheet')){
-    const name = s.getAttribute('name'), rid = s.getAttribute('r:id') || s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
-    const path = resolve('xl/workbook.xml', rels[rid]); sheets.push({name, path});
+    const name = s.getAttribute('name'), hidden = /hidden/i.test(s.getAttribute('state') || ''), rid = s.getAttribute('r:id') || s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+    const path = resolve('xl/workbook.xml', rels[rid]); sheets.push({name, path, hidden}); if(hidden) book.hidden = (book.hidden || new Set()).add(name);
+    if(!/worksheets\//.test(path) || !zip.has(path)){ book.sheet(name); continue; }
     const doc = xml(await zip.text(path)); book.sheet(name); const shared = {};
     for(const c of kids(doc, 'c')){
       const ref = parseA1(c.getAttribute('r')); if(!ref) continue; const t = c.getAttribute('t');
       const vEl = c.getElementsByTagName('v')[0], fEl = c.getElementsByTagName('f')[0];
       let v = vEl ? vEl.textContent : null;
-      if(t === 's') v = sst[+v]; else if(t === 'b') v = v === '1'; else if(t === 'e') v = new root.FX.XErr(v); else if(t === 'inlineStr') v = txt(c.getElementsByTagName('is')[0]); else if(t === 'str') v = v == null ? '' : v; else if(v != null) v = parseFloat(v);
+      if(t === 's') v = sst[+v]; else if(t === 'b') v = v === '1'; else if(t === 'e') v = new root.FX.XErr(v); else if(t === 'inlineStr'){ const isEl = c.getElementsByTagName('is')[0]; v = isEl ? txt(isEl) : (v == null ? '' : v); } else if(t === 'str') v = v == null ? '' : v; else if(v != null) v = parseFloat(v);
       if(fEl){
         const ft = fEl.getAttribute('t'), si = fEl.getAttribute('si'); let text = fEl.textContent;
+        if(ft === 'dataTable'){ const rg = (fEl.getAttribute('ref') || '').split(':').map(parseA1); if(rg[0]) book.dataTables.push({sheet:name, r1:rg[0].r, c1:rg[0].c, r2:(rg[1] || rg[0]).r, c2:(rg[1] || rg[0]).c}); text = ''; }
         if(ft === 'shared'){
           if(text){ shared[si] = {text, r:ref.r, c:ref.c}; book.setFormula(name, ref.r, ref.c, text, v); }
           else if(shared[si]){ const m = shared[si]; book.setFormula(name, ref.r, ref.c, m.text, v, ref.r - m.r, ref.c - m.c); }
@@ -76,6 +85,7 @@ async function readXlsx(buf){
         } else if(text) book.setFormula(name, ref.r, ref.c, text, v);
         else book.setValue(name, ref.r, ref.c, v);
       } else if(v != null) book.setValue(name, ref.r, ref.c, v);
+      const sx = c.getAttribute('s'); if(sx != null && xfKind[+sx]){ const cell = book.getCell(name, ref.r, ref.c); if(cell) cell.nf = xfKind[+sx]; }
     }
   }
   for(const d of kids(wbXml, 'definedName')){ const nm = d.getAttribute('name'); if(nm.startsWith('_xlnm')) continue; const ls = d.getAttribute('localSheetId');
@@ -96,7 +106,9 @@ async function writeXlsx(src, changes, valueOf){
         const a = root.FX.addr(ch.r, ch.c); let cell = kids(doc, 'c').find(c => c.getAttribute('r') === a);
         if(!cell){ let row = kids(doc, 'row').find(r => +r.getAttribute('r') === ch.r); if(!row){ row = doc.createElementNS(ns, 'row'); row.setAttribute('r', ch.r); sd.appendChild(row); } cell = doc.createElementNS(ns, 'c'); cell.setAttribute('r', a); row.appendChild(cell); }
         while(cell.firstChild) cell.removeChild(cell.firstChild); cell.removeAttribute('t');
-        const v = doc.createElementNS(ns, 'v'); v.textContent = String(ch.v); cell.appendChild(v);
+        if(typeof ch.v === 'number'){ const v = doc.createElementNS(ns, 'v'); v.textContent = String(ch.v); cell.appendChild(v); }
+        else if(typeof ch.v === 'boolean'){ cell.setAttribute('t', 'b'); const v = doc.createElementNS(ns, 'v'); v.textContent = ch.v ? '1' : '0'; cell.appendChild(v); }
+        else if(ch.v != null && ch.v !== ''){ cell.setAttribute('t', 'inlineStr'); const is = doc.createElementNS(ns, 'is'), t = doc.createElementNS(ns, 't'); t.textContent = String(ch.v); is.appendChild(t); cell.appendChild(is); }
       }
       // guardar também os resultados recalculados nas células com fórmula, para o ficheiro abrir já certo
       if(valueOf){ const sh = sheetByPath.get(name);
