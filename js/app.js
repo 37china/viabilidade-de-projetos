@@ -617,6 +617,18 @@ function setTab(t){ if(!M) return; if(!TABS.includes(t) || (t === 'cen' && !M.sc
   document.querySelectorAll('#tabbar button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   TABS.forEach(x => $('v-'+x).classList.toggle('on', x === t)); window.scrollTo(0, 0); measure(); full(); }
 $('tabbar').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if(b) go(b.dataset.t); });
+
+/* ---------- processo produtivo dos pellets (simulador à parte, numa moldura) ---------- */
+function prodTheme(){ const f = $('prodF'); if(f.contentWindow) f.contentWindow.postMessage({vpTheme: document.documentElement.dataset.theme || ''}, '*'); }
+function openProd(){ const f = $('prodF');
+  if(!f.dataset.on){ f.dataset.on = '1'; f.addEventListener('load', prodTheme); if(window.VP_PROD_HTML) f.srcdoc = window.VP_PROD_HTML; else f.src = 'prod/processo.html'; }
+  $('prodv').hidden = false; document.body.style.overflow = 'hidden'; prodTheme(); $('prodX').focus(); }
+function closeProd(){ $('prodv').hidden = true; document.body.style.overflow = ''; }
+$('prodOpen').addEventListener('click', openProd);
+$('tabProd').addEventListener('click', openProd);
+$('prodX').addEventListener('click', closeProd);
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && !$('prodv').hidden) closeProd(); });
+new MutationObserver(prodTheme).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
 window.addEventListener('hashchange', () => setTab(location.hash.slice(1)));
 // quick: só o que se vê enquanto arrastas; full: zonas das barras e o resto, quando paras
 let raf = 0, idle = 0;

@@ -52,6 +52,10 @@ No computador, o modelo fica à esquerda e as barras à direita.
 Para publicar a app já carregada com um projeto, define `window.VP_EMBED` antes dos scripts. Usa o `.xlsx` em base64 e, opcionalmente, `window.VP_EMBED_NAME`. Ao abrir, a app importa esse ficheiro.
 
 
+## Processo produtivo dos pellets
+
+O separador **Produção** (e o botão no ecrã inicial) abre o simulador do processo produtivo da fábrica de Oleiros: balanço de massa e energia das seis etapas, restrições de abastecimento no raio de 60 km e do ENplus A1, e o ano mês a mês. Os coeficientes técnicos vêm do enunciado; os preços ficam em branco até o grupo os escrever. Não precisa de Excel e não guarda nada no browser. Ficheiro: `prod/processo.html`.
+
 ## Qualquer Excel: deteção automática
 
 Não é preciso preparar o ficheiro. Sem as folhas `Parametros` e `Resultados`, a app:

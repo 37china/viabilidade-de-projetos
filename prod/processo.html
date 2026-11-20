@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Processo Produtivo Pellets</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/* VOICE work: an engineering flow sheet for a group report and an oral defence
+   IDEA the process flow diagram (PFD) of the plant, with mass balance printed on every stream
+   PICTURE the six stations of the line with stream widths true to tonnage, furnace, vapour and fines loop
+   COLOUR deep pine ground, pellet amber for product, water blue, furnace orange, red for broken limits
+   TYPE Barlow Condensed (industrial signage) + Barlow
+   LAYOUT laptop: controls column left, flow sheet right in the pine band; phone: title, flow sheet, controls */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1713);--ink:light-dark(#14201a,#e6eee8);--mute:light-dark(#5b6a62,#9fb0a6);--line:light-dark(#dfe5e1,#26352d);--panel:light-dark(#f2f5f3,#16221c);--pine:#163a2c;--pine2:#215040;--pine3:#2d6552;--wood:#e0a85a;--wood2:#b9803f;--bark:#7a5232;--water:#5aa8e6;--fire:#f06a32;--ok:#2f9e5a;--bad:#e0423a;--onp:#eef5f0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;letter-spacing:-.01em;margin:0}
+h1{font-size:clamp(34px,4.6vw,50px);font-weight:700;text-wrap:balance}
+h2{font-size:30px;font-weight:600;margin-bottom:6px}
+h3{font-size:21px;font-weight:600}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--pine);color:var(--onp)}
+.sub{color:#b8cfc2;margin:8px 0 18px;max-width:70ch}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:1px;background:#2b5a48;border:1px solid #2b5a48;margin-bottom:20px}
+.kpi{background:var(--pine);padding:10px 12px}
+.kpi b{display:block;font:600 clamp(22px,2.6vw,30px)/1.1 "Barlow Condensed",sans-serif;white-space:nowrap}
+.kpi span{font-size:13px;color:#b8cfc2}
+.main{display:grid;grid-template-columns:300px minmax(0,1fr);grid-template-areas:"ctl dia";gap:20px;align-items:start}
+.ctl{grid-area:ctl;background:var(--pine2);padding:16px;border-radius:6px}
+.right{grid-area:dia}.dia{overflow-x:auto;background:#123126;border-radius:6px}.swipe{display:none;font-size:13px;color:#b8cfc2;margin:6px 0 0}
+.rgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin-top:20px}
+.top .lim{border-color:#2f5e4c}.top .bar{background:#10291f}.top .bar em{background:#eef5f0}.top .cost .t{background:var(--wood)}.top .cost{font-size:14.5px;grid-template-columns:8.5em minmax(0,1fr) 5.5em}
+.fig{position:relative;min-height:340px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+#figwrap{min-width:820px;height:450px}
+.ctl label{display:block;font-size:14px;margin-top:12px}
+.ctl .row{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.ctl .row output{font-weight:600;white-space:nowrap}
+input[type=range]{width:100%;height:32px;accent-color:var(--wood);margin:2px 0 0}
+input[type=range]:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--wood);outline-offset:2px}
+.seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:6px;margin-top:6px}
+button{font:600 15px Barlow,sans-serif;min-height:44px;padding:0 14px;border-radius:5px;border:1px solid #4b7f6b;background:var(--pine3);color:var(--onp);cursor:pointer}
+button:hover{background:#367360}
+button[aria-pressed=true]{background:var(--wood);color:#1d1408;border-color:var(--wood)}
+.ctl details{margin-top:14px;border-top:1px solid #3a6b58;padding-top:8px}
+.ctl summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:center}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) 7.2em;gap:6px 8px;align-items:center;font-size:14px;margin-top:6px}
+.grid2 input,.grid2 select{width:100%;font:16px Barlow,sans-serif;padding:6px 6px;border-radius:4px;border:1px solid #4b7f6b;background:#10291f;color:var(--onp);text-align:right}
+.grid2 input:placeholder-shown{border-color:var(--wood)}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:8px}
+.chk input{width:20px;height:20px;accent-color:var(--wood)}
+.note{font-size:13px;color:#b8cfc2;margin:6px 0 0}
+.alerts{margin:12px 0 0;display:flex;flex-wrap:wrap;gap:8px}
+.alerts span{font-size:14px;padding:6px 10px;border-radius:4px;background:#2a1d14;border:1px solid var(--bad);color:#ffd9d4}
+.alerts span.okk{background:#163a2a;border-color:var(--ok);color:#d6f2df}
+svg text{font-family:"Barlow Condensed",sans-serif;font-size:14px}
+.flow{fill:none;stroke-linecap:butt}
+.dash{fill:none;stroke:rgba(255,255,255,.4);stroke-dasharray:3 15;animation:mv 1.4s linear infinite}
+@keyframes mv{to{stroke-dashoffset:-36}}
+@media(prefers-reduced-motion:reduce){.dash{animation:none}}
+.st{cursor:pointer}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px)}
+.lead{color:var(--mute);margin:0 0 14px;max-width:70ch}
+.lim{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+.lim .v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bar{grid-column:1/-1;height:8px;background:var(--panel);border-radius:4px;overflow:hidden;position:relative}
+.bar i{display:block;height:100%;border-radius:4px}
+.bar em{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--ink)}
+.cost{display:grid;grid-template-columns:9.5em minmax(0,1fr) 6.5em;gap:8px;align-items:center;font-size:15px;padding:5px 0}
+.cost .t{height:16px;background:var(--wood2);border-radius:3px}
+.cost .v{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px;scroll-margin-top:20px;transition:border-color .3s}
+.card.sel{border-color:var(--wood2);box-shadow:0 0 0 2px var(--wood2) inset}
+.card p{margin:4px 0 10px;color:var(--mute);font-size:15px}
+.eq{border-top:1px solid var(--line);padding:7px 0;font-size:15px}
+.eq b{font-weight:600}
+.eq .r{display:flex;justify-content:space-between;gap:10px}
+.eq .r span:last-child{white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums}
+.eq small{display:block;color:var(--mute);font-size:13.5px}
+.charts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.ch .fig{min-height:250px;height:250px}
+.ch svg text{font-family:Barlow,sans-serif;font-size:13px;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:3px}
+.leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13.5px;color:var(--mute);margin:6px 0}
+.leg i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.facts{font-size:15px;margin:10px 0 0;color:var(--ink)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th{font-weight:600;color:var(--mute);font-size:14px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+ul.as{margin:0;padding-left:1.1em;color:var(--ink)}ul.as li{margin:4px 0}
+@media(max-width:980px){.main{grid-template-columns:minmax(0,1fr);grid-template-areas:"dia" "ctl"}.charts{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.two,.rgrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.swipe{display:block}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.cost{grid-template-columns:7.5em minmax(0,1fr) 6em;font-size:14px}}
+</style>
+</head>
+<body>
+<header class="band top">
+<div class="wrap">
+<h1>Processo produtivo da fábrica de Oleiros</h1>
+<p class="sub">Balanço de massa e de energia das seis etapas do enunciado, por ano. Cada fluxo tem a espessura da sua tonelagem. Clique numa etapa para ver as contas.</p>
+<div class="kpis" id="kpis"></div>
+<div class="main">
+<div class="right"><div class="dia"><div class="fig" id="figwrap"><svg id="dia" role="img" aria-label="Diagrama do processo produtivo com fluxos anuais"></svg></div></div><p class="swipe">Deslize o diagrama para o lado para ver o processo completo.</p><div class="alerts" id="alerts"></div><div class="rgrid"><div><h3>Restrições de abastecimento e de qualidade</h3><p class="note" style="margin-bottom:6px">Toneladas húmidas, tal como recebidas. O traço marca o máximo contratável no raio de 60 km.</p><div id="lims"></div></div><div><h3>Custo variável por tonelada</h3><p class="note" id="costlead" style="margin-bottom:6px"></p><div id="costs"></div></div></div></div>
+<aside class="ctl" id="ctl">
+<h3>Operação e mix</h3>
+<label>Linhas de prensagem (4 t/h cada)</label>
+<div class="seg" id="lines"><button type="button" data-v="2">2 linhas</button><button type="button" data-v="3">3 linhas</button></div>
+<label for="util"><span class="row"><span>Taxa de utilização (máx. 65% no ano 1, 90% no ano 2)</span><output id="o_util"></output></span></label>
+<input type="range" id="util" min="0" max="100" step="1">
+<div class="seg" id="pre"><button type="button" data-v="65">Ano 1</button><button type="button" data-v="90">Ano 2</button><button type="button" data-v="100">Plena</button></div>
+<label for="S"><span class="row"><span>Serradura e aparas (t húmidas)</span><output id="o_S"></output></span></label>
+<input type="range" id="S" min="0" max="40000" step="250">
+<label for="e"><span class="row"><span>Estilha na matéria seca das prensas</span><output id="o_e"></output></span></label>
+<input type="range" id="e" min="0" max="40" step="0.5">
+<p class="note">A rolaria completa a matéria seca em falta, como na folha Abastecimento do Excel. Começa nos máximos do enunciado (26 000 t de serradura, 30% de estilha).</p>
+<div class="btns"><button type="button" id="opt">Mix de custo mínimo</button></div>
+<div class="chk"><input type="checkbox" id="allow"><label for="allow" style="margin:0">Permitir compras fora dos 60 km</label></div>
+<p class="note" id="optmsg"></p>
+<label for="dom"><span class="row"><span>Doméstico / industrial / exportação</span><output id="o_mix"></output></span></label>
+<input type="range" id="dom" min="0" max="100" step="1" aria-label="Peso do doméstico">
+<input type="range" id="ind" min="0" max="100" step="1" aria-label="Peso do industrial">
+<details><summary>Logística e stocks</summary><div class="grid2" id="g_log"></div></details>
+<details open><summary>Preços (do grupo, em branco até preencherem)</summary><p class="note">Os mesmos da folha Pressupostos do Excel. O balanço de massa e energia não precisa deles; os custos aparecem quando estiverem escritos.</p><div class="grid2" id="g_pr"></div></details>
+<details><summary>Coeficientes técnicos (enunciado)</summary><div class="grid2" id="g_co"></div></details>
+<div class="btns"><button type="button" id="reset">Repor base</button><button type="button" id="copy">Copiar resumo</button></div>
+</aside>
+</div>
+</div>
+</header>
+
+
+<section class="band" style="background:var(--panel)">
+<div class="wrap"><h2>As seis etapas, com as contas</h2><p class="lead">Fórmulas do enunciado (secção 4) com os valores atuais. Os pressupostos do grupo estão assinalados.</p><div class="cards" id="cards"></div></div>
+</section>
+
+<section class="band">
+<div class="wrap"><h2>O ano mês a mês</h2><p class="lead" id="mlead"></p>
+<div class="charts">
+<div class="ch"><h3>Produção e vendas</h3><div class="leg" id="leg1"></div><div class="fig"><svg id="c1"></svg></div></div>
+<div class="ch"><h3>Stock de produto acabado</h3><div class="leg"><span><i style="background:var(--wood)"></i>Fim do mês, t</span></div><div class="fig"><svg id="c2"></svg></div></div>
+<div class="ch"><h3>Parque de matéria-prima</h3><div class="leg"><span><i style="background:var(--bark)"></i>Estilha e rolaria</span><span><i style="background:var(--wood)"></i>Serradura</span><span><i style="background:var(--water)"></i>Compras floresta</span></div><div class="fig"><svg id="c3"></svg></div></div>
+</div>
+<p class="facts" id="mfacts"></p>
+</div>
+</section>
+
+<section class="band" style="background:var(--panel)">
+<div class="wrap two">
+<div><h2>Consumos anuais</h2><div class="scroll"><table id="cons"></table></div></div>
+<div><h2>Pressupostos do modelo</h2>
+<ul class="as">
+<li>Perdas de 3% sobre a matéria seca que entra: MS de entrada = MS dos pellets ÷ 0,97.</li>
+<li>Toda a água acima dos 9% finais sai no secador. A casca é queimada húmida, sem secagem.</li>
+<li>A casca vai primeiro para a fornalha; a estilha cobre o resto. A estilha da fornalha conta para as 55 000 t, não para os 30%.</li>
+<li>Destroçamento (25 kWh/t) aplicado à rolaria e à estilha das prensas, como no Excel.</li>
+<li>Agosto com 10 dias de laboração (paragem de três semanas): 344 dias por ano. Um dia de consumo = consumo anual ÷ 344.</li>
+<li>Finos da crivagem: percentagem ilustrativa; circulam em circuito fechado e não mudam o balanço.</li>
+<li>Exportação em quatro embarques iguais; industrial constante; doméstico com a sazonalidade do estudo.</li>
+<li>Preços e custos de embalagem e transporte: os que o grupo escrever, iguais aos da folha Pressupostos do Excel.</li>
+</ul></div>
+</div>
+</section>
+<script>
+{
+const nf0=new Intl.NumberFormat('pt-PT',{maximumFractionDigits:0});
+const nf1=new Intl.NumberFormat('pt-PT',{minimumFractionDigits:1,maximumFractionDigits:1});
+const nf2=new Intl.NumberFormat('pt-PT',{minimumFractionDigits:2,maximumFractionDigits:2});
+const nfc=new Intl.NumberFormat('pt-PT',{notation:'compact',maximumFractionDigits:1});
+const t0=v=>nf0.format(Math.round(v)), eur=v=>isFinite(v)?nf2.format(v)+' €':'—', pc=v=>nf1.format(v*100)+'%';
+const MES=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+const DIAS=[31,28,31,30,31,30,31,10,30,31,30,31], OPD=344;
+const SAZ=[.16,.13,.09,.04,.02,.02,.02,.03,.06,.12,.15,.16];
+// preços: pressupostos do grupo, em branco até os escreverem
+const PR=[['cS','Serradura e aparas','€/t',null,1],['cE','Estilha florestal','€/t',null,1],['cR','Rolaria de pinho','€/t',null,1],['cF','Extra fora dos 60 km','€/t',null,1],['el','Eletricidade','€/MWh',null,1],['gas','Gasóleo sem IVA','€/l',null,.01],['saco','Saco de 15 kg','€/un',null,.01],['pal','Palete','€/un',null,.5],['fil','Filme estirável','€/kg',null,.1],['bbP','Big-bag','€/un',null,.5],['tPT','Transporte em Portugal','€/t',null,1],['tEX','Transporte e porto (Aveiro)','€/t',null,1],['mat','Matrizes e rolos','€/conjunto',null,100]];
+const CO=[['hS','Humidade da serradura','%',45,1],['hE','Humidade da estilha','%',50,1],['hR','Humidade da rolaria','%',50,1],['casca','Casca na rolaria','% peso',12,1],['hP','Humidade final dos pellets','%',9,.5],['perd','Perdas de matéria seca','%',3,.5],['eSec','Energia de secagem','MWh/t água',1.1,.05],['rend','Rendimento da fornalha','%',80,1],['pci','PCI da biomassa húmida','MWh/t',2.2,.05],['kP','Eletricidade do processo','kWh/t pellet',135,1],['kD','Eletricidade destroçamento','kWh/t',25,1],['lit','Gasóleo','l/t pellet',1,.1],['matH','Horas por conjunto de matrizes','h',1500,50],['cin','Cinzas da fornalha','%',2,.5],['dS','Máx. serradura (60 km)','t',26000,500],['dE','Máx. estilha (60 km)','t',55000,500],['dR','Máx. rolaria (60 km)','t',50000,500]];
+const LOG=[['bb','Industrial em big-bag','%',40,5],['fS','Compras de estilha e rolaria em jul–set','% do consumo',0,5],['safety','Stock mínimo de pellets','t',0,100],['fines','Finos na crivagem (ilustrativo)','%',5,1]];
+const PCT=new Set(['hS','hE','hR','casca','hP','perd','rend','cin','bb','fS','fines']);
+const BASE={lines:2,util:100,S:26000,e:30,dom:45,ind:20,ship:2,allow:true};
+[...PR,...CO,...LOG].forEach(a=>BASE[a[0]]=a[3]);
+let st={...BASE};
+const N=v=>v==null||v===''?NaN:+v;
+
+function calc(s){
+  const p=k=>PCT.has(k)?s[k]/100:s[k];
+  const r={};
+  r.cap=s.lines*4*7200; r.P=r.cap*s.util/100;
+  r.DMo=r.P*(1-p('hP')); r.DMi=r.DMo/(1-p('perd')); r.loss=r.DMi-r.DMo;
+  const dmS=Math.min(r.DMi,s.S*(1-p('hS'))); r.Sx=dmS/(1-p('hS'));
+  const dmE=Math.min(s.e/100*r.DMi,r.DMi-dmS); r.EP=dmE/(1-p('hE'));
+  const dmR=r.DMi-dmS-dmE; r.R=dmR/((1-p('casca'))*(1-p('hR')));
+  r.dmS=dmS;r.dmE=dmE;r.dmR=dmR; r.esh=r.DMi>0?dmE/r.DMi:0;
+  r.wood=r.R*(1-p('casca'));
+  r.win=r.Sx*p('hS')+r.EP*p('hE')+r.wood*p('hR'); r.wout=r.P*p('hP');
+  r.evap=Math.max(0,r.win-r.wout); r.term=r.evap*s.eSec; r.fuel=r.term/(p('rend')*s.pci);
+  r.bark=r.R*p('casca'); r.barkF=Math.min(r.bark,r.fuel); r.barkX=r.bark-r.barkF; r.EF=r.fuel-r.barkF; r.ash=r.fuel*p('cin');
+  r.ET=r.EP+r.EF; r.wetIn=r.Sx+r.ET+r.R;
+  r.oS=Math.max(0,r.Sx-s.dS); r.oE=Math.max(0,r.ET-s.dE); r.oR=Math.max(0,r.R-s.dR); r.out=r.oS+r.oE+r.oR;
+  r.cBio=r.Sx*N(s.cS)+r.ET*N(s.cE)+r.R*N(s.cR)+(r.out>0?r.out*N(s.cF):0);
+  r.mwh=(s.kP*r.P+s.kD*(r.R+r.EP))/1000; r.cEl=r.mwh*N(s.el);
+  r.dsl=r.P*s.lit; r.cGas=r.dsl*N(s.gas);
+  r.hours=7200*s.util/100; r.sets=s.lines*r.hours/s.matH; r.cMat=r.sets*N(s.mat);
+  r.D=r.P*s.dom/100; r.I=r.P*s.ind/100; r.X=Math.max(0,r.P-r.D-r.I);
+  r.sacos=67*r.D; r.pal=r.D; r.film=.6*r.D; r.bbN=r.I*p('bb'); r.gran=r.I*(1-p('bb'))+r.X;
+  r.cEmb=r.sacos*N(s.saco)+r.pal*N(s.pal)+r.film*N(s.fil)+r.bbN*N(s.bbP);
+  r.cTr=(r.D+r.I)*N(s.tPT)+r.X*N(s.tEX);
+  r.cVar=r.cBio+r.cEl+r.cGas+r.cMat+r.cEmb+r.cTr; r.uVar=r.P>0?r.cVar/r.P:0;
+  r.fin=r.P*p('fines')/(1-p('fines')); r.dryer=r.P/(12*7200);
+  // mês a mês
+  r.prod=DIAS.map(d=>r.P*d/OPD); r.sD=SAZ.map(z=>r.D*z); r.sI=DIAS.map(()=>r.I/12); r.sX=DIAS.map((d,m)=>m%3===s.ship?r.X/4:0);
+  let c=0; const cum=r.prod.map((q,m)=>c+=q-r.sD[m]-r.sI[m]-r.sX[m]);
+  const s0=s.safety-Math.min(0,...cum); r.fg=cum.map(v=>s0+v); r.fgPeak=Math.max(...r.fg); r.fgPeakM=r.fg.indexOf(r.fgPeak); r.fg0=s0;
+  const f=p('fS'), cdF=(r.ET+r.R)/OPD, cdS=r.Sx/OPD; r.cdF=cdF; r.cdS=cdS;
+  const sumJS=DIAS[6]+DIAS[7]+DIAS[8]; r.Tneed=45+sumJS*(1-f); r.T=Math.max(90,r.Tneed);
+  const dd=[45,45,45,45+(r.T-45)/3,45+2*(r.T-45)/3,r.T]; let x=r.T;
+  for(let m=6;m<9;m++){x-=DIAS[m]*(1-f);dd.push(x)} dd.push(45,45,45); r.days=dd;
+  r.stF=dd.map(v=>v*cdF); r.stS=DIAS.map(()=>45*cdS);
+  r.buyF=r.stF.map((v,m)=>Math.max(0,cdF*DIAS[m]+v-(m?r.stF[m-1]:45*cdF)));
+  for(let m=6;m<9;m++) r.buyF[m]=f*cdF*DIAS[m];
+  r.park=Math.max(...r.stF)+45*cdS; r.min45=45*(cdF+cdS); r.sepDays=dd[8];
+  return r;
+}
+
+const $=id=>document.getElementById(id);
+function inputs(g,arr){$(g).innerHTML=arr.map(a=>`<label for="i_${a[0]}" style="margin:0">${a[1]} <span style="color:#b8cfc2">${a[2]}</span></label><input id="i_${a[0]}" type="number" step="${a[4]}" inputmode="decimal"${a[3]==null?' placeholder="—"':''}>`).join('')}
+inputs('g_pr',PR); inputs('g_co',CO); inputs('g_log',LOG);
+$('g_log').insertAdjacentHTML('beforeend',`<label for="i_ship" style="margin:0">Mês do embarque trimestral</label><select id="i_ship"><option value="0">1.º do trimestre</option><option value="1">2.º do trimestre</option><option value="2">3.º do trimestre</option></select>`);
+
+function syncUI(){
+  for(const k of ['util','S','e','dom','ind']) $(k).value=st[k];
+  for(const a of [...PR,...CO,...LOG]) $('i_'+a[0]).value=st[a[0]]==null?'':st[a[0]];
+  $('i_ship').value=st.ship; $('allow').checked=st.allow;
+  document.querySelectorAll('#lines button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===st.lines));
+  document.querySelectorAll('#pre button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===st.util));
+}
+
+let R, sel=-1;
+const lc=t=>t.charAt(0).toLowerCase()+t.slice(1);
+const missing=()=>PR.filter(a=>!isFinite(N(st[a[0]])));
+function kpi(v,l,col){return `<div class="kpi"><b style="${col?'color:'+col:''}">${v}</b><span>${l}</span></div>`}
+function render(){
+  R=calc(st);
+  $('o_util').textContent=st.util+'%'; $('o_S').textContent=t0(st.S)+' t'; $('o_e').textContent=nf1.format(st.e)+'%';
+  $('o_mix').textContent=`${st.dom} / ${st.ind} / ${100-st.dom-st.ind}%`;
+  $('kpis').innerHTML=kpi(t0(R.P)+' t','pellets por ano','var(--wood)')+kpi(t0(R.wetIn)+' t','biomassa comprada')+kpi(t0(R.out)+' t','fora dos 60 km',R.out>0.5?'#ff8a80':'#8fe0ad')+kpi(t0(R.evap)+' t','água evaporada','var(--water)')+kpi(t0(R.fuel)+' t','biomassa na fornalha','var(--fire)')+kpi(eur(R.uVar),isFinite(R.uVar)?'custo variável por t':'custo variável por t (faltam preços)');
+  const al=[];
+  if(R.esh>0.3+1e-9) al.push('Estilha acima de 30% da matéria seca: os pellets falham as cinzas do ENplus A1');
+  if(R.oS>0.5) al.push(`Serradura: ${t0(R.oS)} t fora do raio`);
+  if(R.oE>0.5) al.push(`Estilha: ${t0(R.oE)} t fora do raio`);
+  if(R.oR>0.5) al.push(`Rolaria: ${t0(R.oR)} t fora do raio`);
+  if(st.S*(1-st.hS/100)>R.DMi+1) al.push(`Só ${t0(R.Sx)} t de serradura são usadas: chegam para toda a matéria seca`);
+  if(R.T>90.05) al.push(`90 dias no fim de junho não chegam: são precisos ${nf1.format(R.T)} dias para não descer dos 45 em setembro`);
+  if(st.lines===3&&R.D>57600*.45+1) al.push('3.ª linha: o estudo não garante a colocação do volume extra no doméstico');
+  $('alerts').innerHTML=al.length?al.map(a=>`<span>${a}</span>`).join(''):'<span class="okk">Dentro de todas as restrições do raio de 60 km e do ENplus A1</span>';
+  lims(); costs(); cards(); table(); drawDia(); charts();
+}
+
+function lims(){
+  const L=[['Serradura e aparas',R.Sx,st.dS],['Estilha (prensas + fornalha)',R.ET,st.dE],['Rolaria de pinho',R.R,st.dR],['Estilha na MS das prensas',R.esh*100,30,'%']];
+  $('lims').innerHTML=L.map(([n,v,m,u])=>{const mx=Math.max(v,m)*1.15||1,ok=v<=m+1e-6;return `<div class="lim"><span>${n}</span><span class="v">${u?nf1.format(v)+'% de '+m+'%':t0(v)+' de '+t0(m)+' t'}</span><div class="bar"><i style="width:${v/mx*100}%;background:${ok?'var(--ok)':'var(--bad)'}"></i><em style="left:${m/mx*100}%"></em></div></div>`}).join('')+
+  `<div class="lim"><span>Produção face à capacidade</span><span class="v">${t0(R.P)} de ${t0(R.cap)} t</span><div class="bar"><i style="width:${R.P/R.cap*100}%;background:var(--wood2)"></i></div></div>`;
+}
+function costs(){
+  const C=[['Biomassa',R.cBio],['Eletricidade',R.cEl],['Gasóleo',R.cGas],['Matrizes e rolos',R.cMat],['Embalagem',R.cEmb],['Transporte',R.cTr]];
+  const mx=Math.max(...C.map(c=>isFinite(c[1])?c[1]:0))||1, miss=missing();
+  $('costlead').textContent=miss.length?`Faltam ${miss.length} preço${miss.length>1?'s':''} (${miss.map(a=>lc(a[1])).join(', ')}). Escreve-os em «Preços»; o balanço de massa e energia não depende deles.`:`Total variável: ${eur(R.cVar)} por ano, ${eur(R.uVar)} por tonelada de pellets. Sem pessoal, seguros nem manutenção fixa.`;
+  $('costs').innerHTML=C.map(([n,v])=>`<div class="cost"><span>${n}</span><div class="t" style="width:${isFinite(v)?v/mx*100:0}%"></div><span class="v">${eur(R.P?v/R.P:0)}</span></div>`).join('');
+}
+const eq=(n,f,v)=>`<div class="eq"><div class="r"><span><b>${n}</b></span><span>${v}</span></div>${f?`<small>${f}</small>`:''}</div>`;
+const STG=[
+ ['1. Receção e parque','Pesagem, controlo de humidade e armazenagem a céu aberto.',()=>eq('Serradura e aparas',`${pc(st.hS/100)} de humidade; até ${t0(st.dS)} t no raio`,t0(R.Sx)+' t')+eq('Estilha (prensas + fornalha)',`${t0(R.EP)} t + ${t0(R.EF)} t`,t0(R.ET)+' t')+eq('Rolaria','resto da matéria seca ÷ [(1 − casca) × (1 − humidade)]',t0(R.R)+' t')+eq('Parque no pico (fim de junho)',`${nf1.format(R.T)} dias de floresta + 45 de serradura`,t0(R.park)+' t')],
+ ['2. Descasque e destroçamento','A rolaria é descascada e transformada em estilha. A casca segue para a fornalha.',()=>eq('Casca retirada',`${t0(R.R)} t × ${pc(st.casca/100)}`,t0(R.bark)+' t')+eq('Madeira descascada',`${t0(R.R)} t × (1 − ${pc(st.casca/100)})`,t0(R.wood)+' t')+eq('Eletricidade de destroçamento',`${st.kD} kWh × (rolaria + estilha das prensas) ÷ 1000`,nf0.format(st.kD*(R.R+R.EP)/1000)+' MWh')],
+ ['3. Moagem verde','Redução da estilha a partículas semelhantes à serradura.',()=>eq('Material húmido para o secador','serradura + estilha das prensas + madeira descascada',t0(R.Sx+R.EP+R.wood)+' t')+eq('Matéria seca de entrada',`pellets × (1 − ${pc(st.hP/100)}) ÷ (1 − ${pc(st.perd/100)})`,t0(R.DMi)+' t')+eq('Estilha na matéria seca',`${t0(R.dmE)} ÷ ${t0(R.DMi)}; limite de 30% (cinzas ≤ 0,7%)`,pc(R.esh))],
+ ['4. Secagem e fornalha','Secador de tambor rotativo aquecido por uma fornalha a biomassa, que queima a casca da rolaria e estilha. É a etapa que mais energia consome.',()=>eq('Água que entra',`serradura × ${pc(st.hS/100)} + estilha × ${pc(st.hE/100)} + madeira × ${pc(st.hR/100)}`,t0(R.win)+' t')+eq('Água que fica nos pellets',`${t0(R.P)} t × ${pc(st.hP/100)}`,t0(R.wout)+' t')+eq('Água evaporada','entra − fica',t0(R.evap)+' t')+eq('Energia térmica',`${t0(R.evap)} t × ${nf2.format(st.eSec)} MWh/t`,nf0.format(R.term)+' MWh')+eq('Carga do secador','dimensionado para 3 linhas (86 400 t)',pc(R.dryer))+eq('Biomassa a queimar',`${nf0.format(R.term)} MWh ÷ (${pc(st.rend/100)} × ${nf2.format(st.pci)} MWh/t)`,t0(R.fuel)+' t')+eq('Casca usada',`mínimo entre a casca (${t0(R.bark)} t) e a necessidade`,t0(R.barkF)+' t')+eq('Estilha para a fornalha','necessidade − casca; conta para as 55 000 t',t0(R.EF)+' t')+(R.barkX>0.5?eq('Casca excedente','não cabe na fornalha',t0(R.barkX)+' t'):'')+eq('Cinzas para uso agrícola',`${t0(R.fuel)} t × ${pc(st.cin/100)}`,t0(R.ash)+' t')],
+ ['5. Moagem seca, prensagem e arrefecimento','Homogeneização, prensagem em matrizes e arrefecimento.',()=>eq('Perdas de matéria seca',`${t0(R.DMi)} t × ${pc(st.perd/100)}`,t0(R.loss)+' t')+eq('Horas por linha',`7 200 h × ${st.util}%`,t0(R.hours)+' h')+eq('Conjuntos de matrizes e rolos',`${st.lines} linhas × ${t0(R.hours)} h ÷ ${t0(st.matH)} h`,nf2.format(R.sets))+eq('Custo das matrizes',`${nf2.format(R.sets)} × ${eur(N(st.mat))}`,eur(R.cMat))+eq('Eletricidade do processo',`${st.kP} kWh × ${t0(R.P)} t ÷ 1000`,nf0.format(st.kP*R.P/1000)+' MWh')],
+ ['6. Crivagem e expedição','Os finos regressam ao processo; os pellets saem em sacos, big-bags ou a granel.',()=>eq('Finos em circuito',`${t0(R.P)} t × ${pc(st.fines/100)} ÷ (1 − ${pc(st.fines/100)}), pressuposto ilustrativo`,t0(R.fin)+' t')+eq('Sacos de 15 kg (doméstico)',`${t0(R.D)} t × 67 sacos, 1 palete e 0,6 kg de filme`,t0(R.sacos)+' sacos')+eq('Big-bags (industrial)',`${t0(R.I)} t × ${pc(st.bb/100)}`,t0(R.bbN)+' un')+eq('Granel',`industrial ${t0(R.I-R.bbN)} t + exportação ${t0(R.X)} t`,t0(R.gran)+' t')+eq('Embarque de exportação','quatro por ano, iguais, FOB Aveiro',t0(R.X/4)+' t')]
+];
+const MAP=[0,1,2,3,4,5];
+function cards(){$('cards').innerHTML=STG.map((s,i)=>`<article class="card${sel===i?' sel':''}" id="card${i}"><h3>${s[0]}</h3><p>${s[1]}</p>${s[2]()}</article>`).join('')}
+function table(){
+  const T=[['Pellets produzidos','t',R.P],['Serradura e aparas','t',R.Sx],['Estilha para as prensas','t',R.EP],['Estilha para a fornalha','t',R.EF],['Rolaria','t',R.R],['Compras fora dos 60 km','t',R.out],['Eletricidade','MWh',R.mwh],['Gasóleo','l',R.dsl],['Conjuntos de matrizes','un',R.sets],['Sacos de 15 kg','un',R.sacos],['Paletes','un',R.pal],['Filme estirável','kg',R.film],['Big-bags','un',R.bbN],['Cinzas','t',R.ash]];
+  $('cons').innerHTML='<thead><tr><th>Consumo</th><th>Unidade</th><th style="text-align:right">Por ano</th><th style="text-align:right">Por t pellets</th></tr></thead><tbody>'+T.map(([n,u,v])=>`<tr><td>${n}</td><td>${u}</td><td class="n">${u==='un'&&v<100?nf2.format(v):t0(v)}</td><td class="n">${R.P?nf2.format(v/R.P):'–'}</td></tr>`).join('')+'</tbody>';
+}
+function drawDia(){
+  const s=$('dia'),W=s.clientWidth,H=s.clientHeight; if(!W)return;
+  const bw=84,bh=56,ym=184,y2=ym+88,yF=ym+188,c1=192,c6=W-176,cx=i=>c1+i*(c6-c1)/5;
+  const k=34/Math.max(R.wetIn,1),w=t=>t>0.5?Math.max(1.5,t*k):0;
+  const cv=(x1,y1,x2,y2)=>`M${x1},${y1} C${(x1+x2)/2},${y1} ${(x1+x2)/2},${y2} ${x2},${y2}`;
+  const vc=(x1,y1,x2,y2)=>`M${x1},${y1} C${x1},${y2} ${x1},${y2} ${x2},${y2}`;
+  let g='';
+  const F=(d,t,col)=>{const ww=w(t);if(!ww)return;g+=`<path class="flow" d="${d}" stroke="${col}" stroke-width="${ww}"/><path class="dash" d="${d}" stroke-width="${Math.min(ww*.45,7)}"/>`};
+  const T=(x,y,a,b,anc='middle',col='#eef5f0')=>{g+=`<text x="${x}" y="${y}" text-anchor="${anc}" fill="${col}" style="paint-order:stroke;stroke:#123126;stroke-width:4px"><tspan font-weight="600">${a}</tspan>${b?`<tspan x="${x}" dy="16" fill="#b8cfc2">${b}</tspan>`:''}</text>`};
+  const srcY=[ym-82,ym,ym+82],src=[[R.Sx,'#ecc489','Serradura',R.oS],[R.ET,'#c99556','Estilha',R.oE],[R.R,'#8d5f38','Rolaria',R.oR]];
+  src.forEach(([t,col,n,o],j)=>{F(cv(110,srcY[j],c1-bw/2,ym-20+j*20),t,col);T(8,srcY[j]-14,n,t0(t)+' t','start');if(o>0.5)g+=`<text x="8" y="${srcY[j]+20}" fill="#ff8a80">${t0(o)} t fora do raio</text>`});
+  F(cv(c1+bw/2,ym-12,cx(2)-bw/2,ym-12),R.Sx+R.EP,'#dcb07a');
+  F(cv(c1+bw/2,ym+20,cx(1)-bw/2,y2),R.R,'#8d5f38');
+  F(cv(cx(1)+bw/2,y2,cx(2)-bw/2,ym+16),R.wood,'#a87444');
+  F(vc(cx(1),y2+bh/2,cx(3)-bw/2,yF-10),R.barkF,'#6b4a2e');
+  F(vc(c1,ym+bh*.8,cx(3)-bw/2,yF+12),R.EF,'#c99556');
+  F(`M${cx(3)},${yF-24} L${cx(3)},${ym+bh/2}`,R.fuel,'var(--fire)');
+  F(cv(cx(2)+bw/2,ym,cx(3)-bw/2,ym),R.Sx+R.EP+R.wood,'#d7a96e');
+  g+=`<path d="M${cx(3)},${ym-bh/2} L${cx(3)},46" fill="none" stroke="var(--water)" stroke-width="${w(R.evap)}" stroke-dasharray="6 5" opacity=".85"/>`;
+  F(cv(cx(3)+bw/2,ym,cx(4)-bw/2,ym),R.DMi+R.wout,'#e3b46c');
+  if(R.loss>0.5) g+=`<path d="M${cx(4)},${ym-bh/2} L${cx(4)},84" stroke="#9fb0a6" stroke-width="${w(R.loss)}" fill="none"/>`;
+  F(cv(cx(4)+bw/2,ym,cx(5)-bw/2,ym),R.P+R.fin,'var(--wood)');
+  F(`M${cx(5)-18},${ym+bh/2} C${cx(5)-18},${ym+92} ${cx(4)+18},${ym+92} ${cx(4)+18},${ym+bh/2}`,R.fin,'#f2cf8f');
+  const oy=[ym-64,ym,ym+64],outs=[[R.D,'Sacos 15 kg'],[R.bbN,'Big-bags'],[R.gran,'Granel']];
+  outs.forEach(([t,n],j)=>{F(cv(cx(5)+bw/2,ym-14+j*14,W-128,oy[j]),t,'var(--wood)');T(W-120,oy[j]-4,n,t0(t)+' t','start')});
+  if(R.ash>0.5) g+=`<path d="M${cx(3)+bw/2},${yF} L${cx(4)-6},${yF}" stroke="#9aa39e" stroke-width="${Math.max(1.5,w(R.ash))}" fill="none"/>`;
+  T(cx(4),yF+5,'Cinzas',t0(R.ash)+' t','start');
+  T(cx(3)+12,30,'Água evaporada',t0(R.evap)+' t','start','#cfe7fb');
+  if(R.loss>0.5)T(cx(4)+10,70,'Perdas de MS',t0(R.loss)+' t','start');
+  T((cx(4)+cx(5))/2,ym+110,'Finos',t0(R.fin)+' t');
+  T(cx(3)-14,ym+bh/2+48,t0(R.fuel)+' t','','end','#ffc2a6');
+  T((cx(2)+cx(3))/2,ym-40,t0(R.Sx+R.EP+R.wood)+' t');
+  T((cx(4)+cx(5))/2,ym-40,t0(R.P)+' t');
+  T((c1+cx(1))/2+30,yF+40,'Estilha p/ fornalha',t0(R.EF)+' t');
+  T(cx(1)+bw/2+6,y2+54,'Casca',t0(R.barkF)+' t','start');
+  const box=(x,y,n,l,i,fill='#24503f',h=bh)=>{g+=`<g class="st" data-i="${i}" tabindex="0" role="button" aria-label="${l}"><rect x="${x-bw/2}" y="${y-h/2}" width="${bw}" height="${h}" rx="5" fill="${fill}" stroke="${sel===i?'var(--wood)':'#4b7f6b'}" stroke-width="${sel===i?3:1}"/><text x="${x}" y="${y-4}" text-anchor="middle" fill="#b8cfc2" font-size="13">${n}</text><text x="${x}" y="${y+14}" text-anchor="middle" fill="#fff" font-weight="600">${l}</text></g>`};
+  ['Receção','Descasque','Moagem verde','Secagem','Prensagem','Crivagem'].forEach((l,i)=>box(cx(i),i===1?y2:ym,i+1,l,MAP[i],'#24503f',i===0?bh*1.5:bh));
+  box(cx(3),yF,'Fornalha',t0(R.term)+' MWh',3,'#5a2a18',48);
+  s.innerHTML=g;
+}
+function chart(id,bars,line,opt={}){
+  const s=$(id),W=s.clientWidth,H=s.clientHeight; if(!W)return;
+  const m={l:56,r:8,t:12,b:24},iw=W-m.l-m.r,ih=H-m.t-m.b,n=12;
+  const tot=DIAS.map((_,i)=>bars.reduce((a,b)=>a+b.v[i],0));
+  const raw=Math.max(...tot,...(line?line.v:[0]),opt.ref||0,1)*1.05/4,p=10**Math.floor(Math.log10(raw)),q=raw/p,stp=(q<=1?1:q<=2?2:q<=2.5?2.5:q<=5?5:10)*p,mx=stp*4;
+  const y=v=>m.t+ih-v/mx*ih,bwid=iw/n*.66,x=i=>m.l+iw/n*(i+.5);
+  let g='';for(let k=0;k<=4;k++){const v=stp*k;g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l-6}" y="${y(v)+4}" text-anchor="end">${nfc.format(v)}</text>`}
+  DIAS.forEach((_,i)=>{let b=0;bars.forEach(s2=>{const h=s2.v[i]/mx*ih;if(h>0)g+=`<rect x="${x(i)-bwid/2}" y="${y(b+s2.v[i])}" width="${bwid}" height="${h}" fill="${s2.c}"/>`;b+=s2.v[i]});if(W>=360||i%2===0)g+=`<text x="${x(i)}" y="${H-6}" text-anchor="middle">${W<520?MES[i][0]:MES[i]}</text>`});
+  if(opt.ref){g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${y(opt.ref)}" y2="${y(opt.ref)}" stroke="var(--bad)" stroke-dasharray="4 3"/><text x="${W-m.r}" y="${y(opt.ref)-5}" text-anchor="end" style="fill:var(--bad)">${opt.refL}</text>`}
+  if(line)g+=`<polyline fill="none" stroke="${line.c}" stroke-width="2.5" points="${line.v.map((v,i)=>x(i)+','+y(v)).join(' ')}"/>`+line.v.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="3" fill="${line.c}"/>`).join('');
+  s.innerHTML=g;
+}
+function charts(){
+  $('leg1').innerHTML='<span><i style="background:#b9803f"></i>Doméstico</span><span><i style="background:#7fa892"></i>Industrial</span><span><i style="background:#3f6f8f"></i>Exportação</span><span><i style="background:var(--ink)"></i>Produção</span>';
+  chart('c1',[{v:R.sD,c:'#b9803f'},{v:R.sI,c:'#7fa892'},{v:R.sX,c:'#3f6f8f'}],{v:R.prod,c:'var(--ink)'});
+  chart('c2',[{v:R.fg,c:'var(--wood)'}]);
+  chart('c3',[{v:R.stF,c:'var(--bark)'},{v:R.stS,c:'var(--wood)'}],{v:R.buyF,c:'var(--water)'},{ref:R.min45,refL:'mínimo de 45 dias'});
+  $('mlead').textContent=`A fábrica produz a ritmo constante (exceto em agosto), mas ${pc(.81)} das vendas domésticas caem entre outubro e março. A diferença acumula-se em stock na primavera e no verão.`;
+  $('mfacts').innerHTML=`Pico de produto acabado: <b>${t0(R.fgPeak)} t</b> no fim de ${MES[R.fgPeakM].toLowerCase()} (${t0(R.fg0)} t no início do ano). Parque no pico: <b>${t0(R.park)} t</b> no fim de junho, com ${nf1.format(R.T)} dias de estilha e rolaria; em setembro restam ${nf1.format(R.sepDays)} dias. Com compras em jul–set a ${st.fS}% do consumo, o mínimo de 45 dias em setembro exige ${nf1.format(R.Tneed)} dias em junho${R.Tneed>90?', acima dos 90 do enunciado':''}.`;
+}
+
+function optimize(){
+  const need=PR.filter(a=>['cS','cE','cR','el'].includes(a[0])||(a[0]==='cF'&&st.allow)).filter(a=>!isFinite(N(st[a[0]])));
+  if(need.length){$('optmsg').textContent='Para procurar o mix mais barato, escreve primeiro em «Preços»: '+need.map(a=>lc(a[1])).join(', ')+'.';return}
+  let best=null;
+  for(let S=0;S<=40000;S+=250) for(let e=0;e<=30;e+=.5){
+    const r=calc({...st,S,e}); if(!st.allow&&r.out>0.5) continue;
+    const c=r.cBio+r.cEl; if(!best||c<best.c-0.005) best={S,e,c};
+  }
+  if(!best){$('optmsg').textContent='Sem solução dentro do raio de 60 km a esta taxa de utilização. Ative as compras fora do raio ou reduza a produção.';return}
+  const before=calc(st), cb=before.cBio+before.cEl;
+  st.S=best.S; st.e=best.e; syncUI(); render();
+  $('optmsg').textContent=`Biomassa + eletricidade: ${eur(best.c)} por ano (${best.c<cb-0.005?'menos '+eur(cb-best.c)+' que o mix anterior':'igual ao mix anterior'}).`;
+}
+
+document.querySelectorAll('#lines button').forEach(b=>b.onclick=()=>{st.lines=+b.dataset.v;syncUI();render()});
+document.querySelectorAll('#pre button').forEach(b=>b.onclick=()=>{st.util=+b.dataset.v;syncUI();render()});
+['util','S','e'].forEach(k=>$(k).addEventListener('input',()=>{st[k]=+$(k).value;syncUI();render()}));
+$('dom').addEventListener('input',()=>{st.dom=+$('dom').value;if(st.dom+st.ind>100)st.ind=100-st.dom;syncUI();render()});
+$('ind').addEventListener('input',()=>{st.ind=+$('ind').value;if(st.dom+st.ind>100)st.dom=100-st.ind;syncUI();render()});
+[...PR,...CO,...LOG].forEach(a=>$('i_'+a[0]).addEventListener('change',e=>{const t=e.target.value.trim(),v=parseFloat(t.replace(',','.'));if(t===''&&a[3]==null)st[a[0]]=null;else if(isFinite(v)&&v>=0)st[a[0]]=v;syncUI();render()}));
+$('i_ship').onchange=e=>{st.ship=+e.target.value;render()};
+$('allow').onchange=e=>{st.allow=e.target.checked};
+$('opt').onclick=optimize;
+$('reset').onclick=()=>{st={...BASE};$('optmsg').textContent='';syncUI();render()};
+$('copy').onclick=async()=>{
+  const txt=`Pellets of the World, Oleiros: ${st.lines} linhas a ${st.util}%\nPellets: ${t0(R.P)} t\nSerradura: ${t0(R.Sx)} t | Estilha prensas: ${t0(R.EP)} t | Estilha fornalha: ${t0(R.EF)} t | Rolaria: ${t0(R.R)} t\nFora dos 60 km: ${t0(R.out)} t | Estilha na MS: ${pc(R.esh)}\nÁgua evaporada: ${t0(R.evap)} t | Energia térmica: ${nf0.format(R.term)} MWh | Biomassa na fornalha: ${t0(R.fuel)} t (casca ${t0(R.barkF)} t)\nEletricidade: ${nf0.format(R.mwh)} MWh | Gasóleo: ${t0(R.dsl)} l | Matrizes: ${nf2.format(R.sets)} conjuntos\nCusto variável: ${eur(R.cVar)} (${eur(R.uVar)}/t)\nPico de stock de pellets: ${t0(R.fgPeak)} t | Parque no pico: ${t0(R.park)} t`;
+  try{await navigator.clipboard.writeText(txt);$('copy').textContent='Copiado'}catch(_){$('copy').textContent='Cópia bloqueada'}
+  setTimeout(()=>$('copy').textContent='Copiar resumo',1600);
+};
+function pick(i){sel=i;render();const c=$('card'+i);if(c)c.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'})}
+$('dia').addEventListener('click',e=>{const g=e.target.closest('.st');if(g)pick(+g.dataset.i)});
+$('dia').addEventListener('keydown',e=>{const g=e.target.closest('.st');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pick(+g.dataset.i)}});
+// o tema segue o da app (o pai envia «light» ou «dark»)
+window.addEventListener('message',e=>{if(e.data&&e.data.vpTheme!==undefined){if(e.data.vpTheme)document.documentElement.dataset.theme=e.data.vpTheme;else delete document.documentElement.dataset.theme}});
+syncUI(); render();
+const ro=new ResizeObserver(()=>{drawDia();charts()}); ro.observe($('figwrap')); ['c1','c2','c3'].forEach(i=>ro.observe($(i)));
+}
+</script>
+</body>
+</html>
