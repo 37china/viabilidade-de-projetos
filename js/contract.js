@@ -43,11 +43,22 @@ function readContract(book){
       min: typeof min === 'number' ? min : null, max: typeof max === 'number' ? max : null, step: typeof step === 'number' && step > 0 ? step : null,
       unid: opts ? '' : unid, tipo: norm(get(r, C.tipo)), fonte:String(get(r, C.fonte) || ''), conceito:String(get(r, C.conc) || ''), papel, opts, col: PALETTE[k++ % PALETTE.length]};
     if(opts && opts.length){ p.min = Math.min(...opts.map(o=>o.v)); p.max = Math.max(...opts.map(o=>o.v)); p.step = 1; }
+    // sem Mín e Máx: intervalo automático à volta do valor do ficheiro (±30%, ±50% nas percentagens), para a barra existir na mesma
+    if((p.min == null || p.max == null) && !opts && base !== 0){
+      const pct = /%/.test(unid), d = pct ? 0.5 : 0.3, hz = papel === 'horizonte' && Number.isInteger(base);
+      if(hz){ p.min = Math.max(2, Math.round(base/2)); p.max = base + Math.max(3, Math.round(base/2)); p.step = 1; }
+      else { if(p.min == null) p.min = base > 0 ? base*(1-d) : base*(1+d); if(p.max == null) p.max = base > 0 ? base*(1+d) : base*(1-d);
+        if(!p.step){ const raw = (p.max - p.min)/100, m = Math.pow(10, Math.floor(Math.log10(raw))), f = raw/m; p.step = (f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10)*m; }
+        if(Number.isInteger(base) && Math.abs(base) >= 1 && p.step < 1 && !pct){ p.step = 1; } p.min = Math.floor(p.min/p.step)*p.step; p.max = Math.ceil(p.max/p.step)*p.step; }
+      p.autoRange = true; p.fonte = (p.fonte ? p.fonte + ' · ' : '') + 'Intervalo automático (' + (hz ? 'metade a uma vez e meia' : pct ? '±50%' : '±30%') + '): escrevam o Mín e o Máx na folha Parâmetros.';
+    }
     if(p.min == null || p.max == null || !(p.max > p.min)){ p.fixo = true; warn.push('Parâmetro ' + id + ': sem Mín e Máx válidos, fica fixo (sem barra).'); }
     if(!p.step && !p.fixo) p.step = (p.max - p.min)/100;
     M.params.push(p);
   }
   if(!M.params.length) throw new Error('A folha Parametros não tem nenhum parâmetro com ID e Base numérica.');
+  const nAuto = M.params.filter(p => p.autoRange).length;
+  if(nAuto) warn.push(nAuto + ' parâmetro' + (nAuto > 1 ? 's' : '') + ' sem Mín e Máx na folha Parâmetros: usei um intervalo automático (±30%, ±50% nas percentagens) à volta do valor do ficheiro. Para a apresentação, escrevam intervalos justificados.');
   // Resultados
   const hr = findHeader(book, 'Resultados', ['id','valor']);
   if(!hr) throw new Error('Não encontrei a folha "Resultados" com as colunas ID e Valor.');

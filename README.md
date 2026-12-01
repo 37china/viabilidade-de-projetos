@@ -52,6 +52,10 @@ No computador, o modelo fica à esquerda e as barras à direita.
 Para publicar a app já carregada com um projeto, define `window.VP_EMBED` antes dos scripts. Usa o `.xlsx` em base64 e, opcionalmente, `window.VP_EMBED_NAME`. Ao abrir, a app importa esse ficheiro.
 
 
+## Instalar e usar sem rede
+
+No telemóvel ou no computador, «Adicionar ao ecrã principal» (ou «Instalar app» no Chrome) põe a app com ícone próprio e em ecrã inteiro. Depois da primeira visita funciona sem internet: o `sw.js` guarda só o código da app, nunca os Excel importados. A app continua a abrir sempre vazia.
+
 ## Processo produtivo dos pellets
 
 O separador **Produção** (e o botão no ecrã inicial) abre o simulador do processo produtivo da fábrica de Oleiros: balanço de massa e energia das seis etapas, restrições de abastecimento no raio de 60 km e do ENplus A1, e o ano mês a mês. Os coeficientes técnicos vêm do enunciado; os preços ficam em branco até o grupo os escrever. Não precisa de Excel e não guarda nada no browser. Ficheiro: `prod/processo.html`.
@@ -72,6 +76,10 @@ Em **Mais → Simulador** escolhes o critério principal (por exemplo, o VAL do 
 **Limites:** fórmulas com funções que a app não calcula ficam com o valor guardado pelo Excel e não reagem às barras (a app diz quais são). As tabelas de dados ficam com os valores guardados; a sensibilidade é feita pela app. As referências circulares fecham com o último valor do Excel.
 
 ## Folhas opcionais, para controlar o simulador
+
+Se as colunas Mín e Máx estiverem vazias, a barra usa um intervalo automático (±30%, ±50% nas percentagens) e a app avisa. Para uma apresentação, escrevam intervalos justificados.
+
+No «quero VAL = X» (clicar no número do VAL ou da TIR), a mensagem diz se a solução deixa de cumprir alguma restrição da folha Resultados.
 
 ### Folha `Parametros`
 

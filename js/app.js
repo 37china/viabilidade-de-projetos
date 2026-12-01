@@ -277,8 +277,14 @@ function seekSolve(p, target, tir){
   if(p === M.horizonte || p.int){ const lo = Math.floor(x), hi = Math.ceil(x); x = Math.abs(g(lo)) <= Math.abs(g(hi)) ? lo : hi; }
   return {x, ext};
 }
+// restrições do Excel depois do ajuste: as que deixam de se cumprir e as que já falhavam
+function restrNote(okBefore){ if(!M.restr.length) return '';
+  const ko = M.restr.filter(r => rv(r) !== true), novo = ko.filter(r => okBefore.has(r.id)), velho = ko.filter(r => !okBefore.has(r.id));
+  if(!ko.length) return ' Todas as restrições continuam cumpridas.';
+  return (novo.length ? ' <b>Com este valor deixam de se cumprir:</b> ' + novo.map(r => esc(r.nome)).join('; ') + '.' : '') + (velho.length ? ' Já falhavam antes: ' + velho.map(r => esc(r.nome)).join('; ') + '.' : ''); }
 function seekRun(p, target, tir){
   const old = pv(p), crit = tir ? M.tir.nome : M.principal.nome, ft = v => tir ? pct(v) : fmtR(M.principal, v);
+  const okBefore = new Set(M.restr.filter(r => rv(r) === true).map(r => r.id));
   const {x, ext} = seekSolve(p, target, tir), msg = $('seekMsg');
   if(x == null){ msg.className = 'seekmsg ko'; msg.hidden = false;
     msg.innerHTML = '<span>Nenhum valor de «' + esc(p.nome) + '» dá ' + esc(crit) + ' = ' + esc(ft(target)) + '. ' + (isFinite(ext.lo) ? 'Mexendo só neste parâmetro, o ' + esc(crit) + ' fica entre ' + esc(ft(ext.lo)) + ' e ' + esc(ft(ext.hi)) + '. ' : '') + 'Experimenta outro parâmetro.</span><button class="btn" type="button" id="seekOk">OK</button>';
@@ -288,8 +294,8 @@ function seekRun(p, target, tir){
   if(widened){ const keep = S.focus; buildParams(); S.focus = keep; }
   setFocus(p.id, true); full();
   let got = tir ? ev().t : ev().v; if(Math.abs(got) < (tir ? 5e-7 : 0.005)) got = 0; const d = old !== 0 ? (x - old)/Math.abs(old) : NaN, fine = Object.assign({}, p, {step: p.int ? 1 : (p.step || 1)/100});
-  msg.className = 'seekmsg'; msg.hidden = false;
-  msg.innerHTML = '<span>Para ' + esc(crit) + ' = ' + esc(ft(got)) + ', «<b>' + esc(p.nome) + '</b>» passa de ' + esc(fmtP(p, old)) + ' para <b>' + esc(fmtP(fine, x)) + '</b>' + (isFinite(d) ? ' (' + (d >= 0 ? '+' : '') + nf(d*100, 1) + '%)' : '') + '.' + (widened ? ' Fica fora do intervalo da barra, que alarguei.' : '') + (old*x < 0 ? ' <b>Atenção:</b> o valor muda de sinal; confirma se faz sentido.' : '') + '</span><button class="btn" type="button" id="seekUndo">Desfazer</button>';
+  msg.className = 'seekmsg' + (M.restr.some(r => rv(r) !== true && okBefore.has(r.id)) ? ' warn' : ''); msg.hidden = false;
+  msg.innerHTML = '<span>Para ' + esc(crit) + ' = ' + esc(ft(got)) + ', «<b>' + esc(p.nome) + '</b>» passa de ' + esc(fmtP(p, old)) + ' para <b>' + esc(fmtP(fine, x)) + '</b>' + (isFinite(d) ? ' (' + (d >= 0 ? '+' : '') + nf(d*100, 1) + '%)' : '') + '.' + (widened ? ' Fica fora do intervalo da barra, que alarguei.' : '') + (old*x < 0 ? ' <b>Atenção:</b> o valor muda de sinal; confirma se faz sentido.' : '') + restrNote(okBefore) + '</span><button class="btn" type="button" id="seekUndo">Desfazer</button>';
   $('seekUndo').onclick = () => { setV(p, old); C = {}; msg.hidden = true; full(); };
 }
 
