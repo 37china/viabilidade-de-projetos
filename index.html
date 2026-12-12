@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=20261201a">
+<link rel="stylesheet" href="css/app.css?v=20261212a">
 </head>
 <body>
 
@@ -31,12 +31,15 @@
     <strong>Importar Excel (.xlsx)</strong>
     <span>Arrasta o ficheiro para aqui ou toca para escolher. O ficheiro é lido no teu browser e não é enviado para lado nenhum.</span>
   </label>
-  <button type="button" class="prodcta" id="prodOpen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20V10l5 3V10l5 3V6l8 5v9z"/><path d="M3 20h18"/></svg><span><b>Processo produtivo dos pellets</b><small>Balanço de massa e energia da fábrica de Oleiros, com as restrições do enunciado. Não precisa de Excel.</small></span></button>
   <p class="busy" id="busy" hidden></p>
   <p class="err" id="err" hidden></p>
-  <p class="priv"><b>Começa sempre do zero.</b> A app não tem contas nem servidor e não guarda nada no browser. O Excel que importares só existe enquanto a página estiver aberta. Ao recarregar, fechar ou carregar em «Fechar ficheiro», tudo desaparece e o próximo a abrir encontra este ecrã vazio.</p>
-  <div class="contract">
-    <h2>Como a app lê o Excel</h2>
+  <div class="starts">
+    <button type="button" class="startb" id="demoLav"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M7 15l4-5 3 3 5-7"/></svg><span><b>Ver um exemplo</b><small>Lavandaria do Handout III, com barras, cenários e séries.</small></span></button>
+  <button type="button" class="startb" id="prodOpen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20V10l5 3V10l5 3V6l8 5v9z"/><path d="M3 20h18"/></svg><span><b>Processo produtivo dos pellets</b><small>Balanço de massa e energia da fábrica de Oleiros, com as restrições do enunciado. Não precisa de Excel.</small></span></button>
+  </div>
+  <p class="priv"><b>Começa sempre do zero.</b> Sem contas nem servidor: o Excel só existe enquanto a página estiver aberta e nada fica guardado no browser.</p>
+  <details class="contract">
+    <summary>Como a app lê o Excel</summary>
     <div class="grid2">
       <div class="card"><h3>Qualquer Excel</h3><p>Sem preparar nada. A app procura as células com o rótulo <b>VAL</b> (ou VPL, NPV) e <b>TIR</b>, ou fórmulas com VAL() e TIR(). Depois segue as fórmulas do VAL até aos valores escritos à mão, mede o efeito de +10% em cada um e põe barras nos 12 que mais pesam. Em <b>Mais → Simulador</b> escolhes o critério principal e os pressupostos.</p></div>
       <div class="card"><h3>Ou com as folhas da app</h3><p>Para controlar nomes, intervalos, fontes e cenários, acrescenta as folhas abaixo. Se existirem, a app segue-as.</p></div>
@@ -48,8 +51,9 @@
       <div class="card"><h3>«Cenarios» (opcional)</h3><p>ID e uma coluna por cenário, com valores absolutos; linhas «Descrição» e «Probabilidade».</p></div>
       <div class="card"><h3>«Series» (opcional)</h3><p>Linha 1 com os anos; depois uma série por linha, com o nome na coluna A.</p></div>
     </div>
-    <p class="note">Funções suportadas: <span id="fnlist"></span>. Exemplo de formato: <a href="exemplos/Lavandaria_HO_III.xlsx">Lavandaria (Handout III)</a>.</p>
-  </div>
+    <p class="note">Modelo de formato: <a href="exemplos/Lavandaria_HO_III.xlsx" download>Lavandaria_HO_III.xlsx</a>.</p>
+    <details class="fns"><summary>Funções do Excel que a app calcula</summary><p id="fnlist"></p><p class="note">Uma fórmula com outra função fica com o valor guardado no Excel e não reage às barras. A app avisa quando isso acontece.</p></details>
+  </details>
 </div>
 
 <!-- APP -->
@@ -123,13 +127,13 @@
   </div></nav>
 </div>
 
-<script src="js/formula.js?v=20261201a"></script>
-<script src="js/funcs.js?v=20261201a"></script>
-<script src="js/engine.js?v=20261201a"></script>
-<script src="js/xlsx.js?v=20261201a"></script>
-<script src="js/contract.js?v=20261201a"></script>
-<script src="js/auto.js?v=20261201a"></script>
-<script src="js/app.js?v=20261201a"></script>
+<script src="js/formula.js?v=20261212a"></script>
+<script src="js/funcs.js?v=20261212a"></script>
+<script src="js/engine.js?v=20261212a"></script>
+<script src="js/xlsx.js?v=20261212a"></script>
+<script src="js/contract.js?v=20261212a"></script>
+<script src="js/auto.js?v=20261212a"></script>
+<script src="js/app.js?v=20261212a"></script>
 <script>
 // modo sem rede (só no site; no Claude a app vem embutida e não precisa)
 if('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !window.VP_PROD_HTML) navigator.serviceWorker.register('sw.js').catch(() => {});

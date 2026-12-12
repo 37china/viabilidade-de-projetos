@@ -1,8 +1,8 @@
 /* Viabilidade de Projetos — funciona sem rede depois da primeira visita.
-   Só guarda o código da app (HTML, CSS, JS, ícones, letra). Nunca guarda os Excel importados: esses são lidos no browser e não passam por aqui. */
-const VERSAO = 'vp-20261201a';
-const BASE = ['./', 'index.html', 'manifest.webmanifest', 'prod/processo.html', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
-  'css/app.css?v=20261201a', 'js/formula.js?v=20261201a', 'js/funcs.js?v=20261201a', 'js/engine.js?v=20261201a', 'js/xlsx.js?v=20261201a', 'js/contract.js?v=20261201a', 'js/auto.js?v=20261201a', 'js/app.js?v=20261201a'];
+   Só guarda o código da app (HTML, CSS, JS, ícones, letra) e o exemplo público da Lavandaria. Nunca guarda os Excel importados: esses são lidos no browser e não passam por aqui. */
+const VERSAO = 'vp-20261212a';
+const BASE = ['./', 'index.html', 'manifest.webmanifest', 'prod/processo.html', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'exemplos/Lavandaria_HO_III.xlsx',
+  'css/app.css?v=20261212a', 'js/formula.js?v=20261212a', 'js/funcs.js?v=20261212a', 'js/engine.js?v=20261212a', 'js/xlsx.js?v=20261212a', 'js/contract.js?v=20261212a', 'js/auto.js?v=20261212a', 'js/app.js?v=20261212a'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSAO).then(c => c.addAll(BASE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSAO).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

@@ -11,8 +11,9 @@ let C = {}; // caches: só se recalcula o que mudou
 
 /* ---------- formatação ---------- */
 const nf = (x, d) => (typeof x === 'number' && isFinite(x) ? x : NaN).toLocaleString('pt-PT', {minimumFractionDigits:d, maximumFractionDigits:d});
+const nfg = (x, d) => (typeof x === 'number' && isFinite(x) ? x : NaN).toLocaleString('pt-PT', {minimumFractionDigits:d, maximumFractionDigits:d, useGrouping:'always'});
 const show = v => v == null ? '—' : isErr(v) ? v.e : typeof v === 'boolean' ? (v ? 'Sim' : 'Não') : typeof v === 'number' ? (isFinite(v) ? nf(v, Math.abs(v) < 1 ? 4 : 2) : '—') : String(v);
-const meur = x => typeof x === 'number' && isFinite(x) ? (x = Math.abs(x) < 0.005 ? 0 : x, Math.abs(x) >= 1e6 ? nf(x/1e6, 2) + ' M€' : nf(x, 2) + ' €') : show(x);
+const meur = x => typeof x === 'number' && isFinite(x) ? (x = Math.abs(x) < 0.005 ? 0 : x, Math.abs(x) >= 1e6 ? nf(x/1e6, 2) + ' M€' : nfg(x, 2) + ' €') : show(x);
 const pct = (x, d) => typeof x === 'number' && isFinite(x) ? nf(x*100, d == null ? 2 : d) + '%' : '—';
 const pp = x => isFinite(x) ? (x >= 0 ? '+' : '') + nf(x*100, 2) + ' p.p.' : '—';
 const decOf = s => s >= 1 ? 0 : Math.min(4, Math.max(0, Math.ceil(-Math.log10(s) - 1e-9)));
@@ -20,7 +21,7 @@ function fmtP(p, v){
   if(p.opts){ const o = p.opts.find(o => o.v === v); return o ? o.label : nf(v, 0); }
   const u = (p.unid || '').trim();
   if(u === '%') return nf(v*100, decOf((p.step || .01)*100)) + '%';
-  if(u === '€') return nf(v, Math.abs(v) >= 1000 ? 0 : 2) + ' €';
+  if(u === '€') return nfg(v, Math.abs(v) >= 1000 ? 0 : 2) + ' €';
   return nf(v, decOf(p.step || 1)) + (u ? ' ' + u : '');
 }
 function fmtR(r, v){ if(isErr(v)) return v.e; if(typeof v === 'string') return v;
@@ -64,8 +65,17 @@ function critical(p){
     if(p === M.horizonte){ let prev = null; for(let n = z.xs[i]; n <= z.xs[i+1] + 1e-9; n += p.step){ const v = ev({[p.id]:n}).v; if(prev && (prev.v < 0) !== (v < 0)){ out = v >= 0 ? n : prev.n; break; } prev = {n, v}; } }
     else { let a = z.xs[i], b = z.xs[i+1], fa = z.es[i].v; for(let k=0;k<18;k++){ const m = (a+b)/2, fm = ev({[p.id]:m}).v; if(fa*fm <= 0) b = m; else { a = m; fa = fm; } } out = (a+b)/2; }
   }
-  C['c:'+p.id] = {key, v:out}; return out;
+  let far = false;
+  if(out == null && p !== M.horizonte && z.es.length > 1){
+    const f = x => ev({[p.id]:x}).v, tol = Math.max(0.5, Math.abs(ev().v)*1e-7), b0 = pv(p), lim = Math.abs(b0) + 50*(p.max - p.min);
+    let x0 = z.xs[0], f0 = z.es[0].v, x1 = z.xs[z.xs.length-1], f1 = z.es[z.es.length-1].v;
+    for(let k=0;k<12 && isFinite(f0) && isFinite(f1) && f1 !== f0;k++){
+      const x2 = x1 - f1*(x1 - x0)/(f1 - f0); if(!isFinite(x2) || Math.abs(x2) > lim || (b0 > 0 && x2 < 0) || (b0 < 0 && x2 > 0) || ((p.unid || '').trim() === '%' && b0 >= 0 && x2 > 1)) break;
+      const f2 = f(x2); if(!isFinite(f2)) break; if(Math.abs(f2) <= tol){ out = x2; far = true; break; } x0 = x1; f0 = f1; x1 = x2; f1 = f2; }
+  }
+  C['c:'+p.id] = {key, v:out, far}; return out;
 }
+const critFar = p => { const c = C['c:'+p.id]; return !!(c && c.far); };
 
 // estimativa rápida para as barras (interpolação entre amostras); o valor exato vem de critical()
 function critApprox(p, z){ for(let k=0;k<z.xs.length-1;k++){ const a = z.es[k].v, b = z.es[k+1].v; if(isFinite(a) && isFinite(b) && (a < 0) !== (b < 0)){ const x = z.xs[k] + (z.xs[k+1]-z.xs[k])*a/(a-b); return p === M.horizonte ? snap(p, Math.ceil((x - p.min)/p.step)*p.step + p.min) : x; } } return null; }
@@ -144,7 +154,13 @@ const drop = $('drop');
 ['dragenter','dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave','drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if(f) load(f); });
-$('fnlist').textContent = VP.FUNCOES.join(', ');
+$('fnlist').textContent = VP.FUNCOES.slice().sort().join('\n');
+$('demoLav').addEventListener('click', async () => { const b = $('demoLav'); b.disabled = true;
+  try { let u; if(window.VP_DEMO_B64){ const bin = atob(window.VP_DEMO_B64); u = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i); }
+    else { const r = await fetch('exemplos/Lavandaria_HO_III.xlsx'); if(!r.ok) throw new Error('HTTP ' + r.status); u = new Uint8Array(await r.arrayBuffer()); }
+    await load(new File([u], 'Lavandaria_HO_III.xlsx')); }
+  catch(e){ $('err').hidden = false; $('err').textContent = 'Não consegui abrir o exemplo (' + e.message + ').'; }
+  finally { b.disabled = false; } });
 $('export').addEventListener('click', async () => {
   const changes = []; M.params.filter(p => pv(p) !== p.file).forEach(p => { if(p.members) p.members.forEach(m => changes.push({sheet:m.sheet, r:m.r, c:m.c, v:m.base*(1 + pv(p))})); else changes.push({sheet:p.cell.sheet, r:p.cell.r, c:p.cell.c, v:pv(p)}); });
   const blob = await VP.writeXlsx(SRC, changes, (s, r, c) => BOOK.value(s, r, c)), name = FILE + ' (valores da app).xlsx';
@@ -304,7 +320,10 @@ function buildAxes(){ const o = sliders().map(p => '<option value="'+esc(p.id)+'
 function paintAxes(){ const sup = S.view === 'sup' || S.view === 'mapa', sl = sliders();
   $('axes').hidden = !(sup || S.view === 'perfil') || !sl.length; $('axYl').hidden = $('axSw').hidden = !sup || sl.length < 2;
   const fx = S.view === 'perfil' ? (P(S.focus) && !P(S.focus).fixo && !P(S.focus).opts ? S.focus : (sl[0] || {}).id) : S.ax.x;
-  if(fx) $('axX').value = fx; if(S.ax.y) $('axY').value = S.ax.y; }
+  if(fx) $('axX').value = fx; if(S.ax.y) $('axY').value = S.ax.y;
+  const cx = P(fx), cy = P(S.ax.y), lx = $('axX').closest('label').querySelector('span'), ly = $('axYl').querySelector('span');
+  lx.style.color = cx ? cx.col : ''; ly.style.color = cy ? cy.col : '';
+  $('axX').style.borderColor = cx ? rgba(cx.col, .55) : ''; $('axY').style.borderColor = cy ? rgba(cy.col, .55) : ''; }
 $('axX').addEventListener('change', e => { const id = e.target.value; if(id === S.ax.y) S.ax.y = S.ax.x; S.ax.x = id; setFocus(id, true); quick(); full(); });
 $('axY').addEventListener('change', e => { const id = e.target.value; if(id === S.ax.x) S.ax.x = S.ax.y; S.ax.y = id; if(S.focus !== S.ax.x) setFocus(S.ax.x, true); quick(); full(); });
 $('axSw').addEventListener('click', () => { [S.ax.x, S.ax.y] = [S.ax.y, S.ax.x]; setFocus(S.ax.x, true); quick(); full(); });
@@ -315,7 +334,7 @@ function ctxOf(cv, hh){ const dpr = window.devicePixelRatio || 1; if(hh) cv.data
   const c = cv.getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0,0,w,h); c.font = '12px ' + css('--font'); return {c, w, h}; }
 function ticks(a, b, n){ const span = b - a || 1, s0 = span/n, mag = Math.pow(10, Math.floor(Math.log10(s0))); const step = [1,2,2.5,5,10].map(m=>m*mag).find(s => span/s <= n) || 10*mag; const out = [];
   for(let v = Math.ceil(a/step)*step; v <= b + 1e-9; v += step) out.push(+v.toFixed(10)); return out; }
-function axisFmt(r){ return v => r && r.fmt === 'pct' ? nf(v*100, 1) + '%' : (Math.abs(v) >= 1e6 ? nf(v/1e6, 1) + ' M' : Math.abs(v) >= 1e3 ? nf(v/1e3, 0) + ' mil' : nf(v, 1)); }
+function axisFmt(r){ return v => r && r.fmt === 'pct' ? nf(v*100, 1) + '%' : (Math.abs(v) >= 1e6 ? nf(v/1e6, 1) + ' M' : Math.abs(v) >= 1e3 ? nf(v/1e3, 0) + ' mil' : nf(v, Number.isInteger(v) ? 0 : 1)); }
 function lineChart(cv, xs, series, opt, hh){
   const {c, w, h} = ctxOf(cv, hh); const fy = opt.fy || (v => nf(v, 1));
   const all = series.flatMap(s => s.v).filter(isFinite).concat(opt.ref != null ? [opt.ref] : []);
@@ -324,10 +343,11 @@ function lineChart(cv, xs, series, opt, hh){
   const X = x => L + (x - xs[0])/((xs[xs.length-1] - xs[0]) || 1)*(w-L-Rr), Y = v => T + (hi - v)/(hi-lo)*(h-T-B);
   c.strokeStyle = css('--line'); c.fillStyle = css('--muted'); c.textAlign = 'right'; c.textBaseline = 'middle';
   ticks(lo, hi, 5).forEach(t => { const y = Y(t); c.beginPath(); c.moveTo(L, y); c.lineTo(w-Rr, y); c.stroke(); c.fillText(fy(t), L-6, y); });
-  c.textAlign = 'center'; c.textBaseline = 'top'; ticks(xs[0], xs[xs.length-1], w < 420 ? 4 : 6).forEach(t => c.fillText(opt.fx ? opt.fx(t) : nf(t, 0), X(t), h-B+6));
+  c.textAlign = 'center'; c.textBaseline = 'top'; const x0 = xs[0], x1 = xs[xs.length-1], intX = xs.every(Number.isInteger) && x1 - x0 <= (w < 420 ? 8 : 12);
+  (intX ? Array.from({length: x1 - x0 + 1}, (_, i) => x0 + i) : ticks(x0, x1, w < 420 ? 4 : 6)).forEach(t => c.fillText(opt.fx ? opt.fx(t) : nf(t, 0), X(t), h-B+6));
   if(opt.xlabel) c.fillText(opt.xlabel, (w+L)/2, h-16);
   if(opt.neg){ c.fillStyle = rgba(css('--bad'), .12); const y0 = Y(opt.ref || 0); if(y0 < h-B) c.fillRect(L, Math.max(T, y0), w-L-Rr, h-B-Math.max(T, y0)); }
-  if(opt.ref != null){ c.strokeStyle = css('--ink'); c.lineWidth = 1.2; c.beginPath(); c.moveTo(L, Y(opt.ref)); c.lineTo(w-Rr, Y(opt.ref)); c.stroke(); if(opt.refLab){ c.fillStyle = css('--ink'); c.textAlign = 'left'; c.textBaseline = 'bottom'; c.fillText(opt.refLab, L+4, Y(opt.ref)-3); } }
+  if(opt.ref != null){ c.strokeStyle = css('--ink'); c.lineWidth = 1.2; c.beginPath(); c.moveTo(L, Y(opt.ref)); c.lineTo(w-Rr, Y(opt.ref)); c.stroke(); if(opt.refLab){ c.fillStyle = css('--ink'); c.textAlign = 'right'; c.textBaseline = 'bottom'; c.fillText(opt.refLab, w-Rr-4, Y(opt.ref)-3); } }
   series.forEach(s => { c.strokeStyle = s.col; c.lineWidth = s.w || 2.4; c.setLineDash(s.dash || []); c.beginPath(); let st = false;
     s.v.forEach((v,i) => { if(!isFinite(v)){ st = false; return; } st ? c.lineTo(X(xs[i]), Y(v)) : c.moveTo(X(xs[i]), Y(v)); st = true; }); c.stroke(); c.setLineDash([]); });
   return {c, w, h, X, Y, L, Rr, T, B, lo, hi};
@@ -366,8 +386,11 @@ function drawStage(){
 }
 $('viewSel').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if(b){ S.view = b.dataset.v; quick(); } });
 
-function proj3(v, W, H){ const {yaw, pitch} = S.cam, ca = Math.cos(yaw), sa = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
-  const x1 = v[0]*ca - v[1]*sa, y1 = v[0]*sa + v[1]*ca, sc = Math.min(W*.92, H*1.25)*.30; return [W/2 + sc*y1, H/2 + 14 - sc*(v[2]*cp - x1*sp), x1*cp + v[2]*sp]; }
+// projeção ortográfica crua; o enquadramento (escala e centro) é calculado em draw3 para a caixa caber sempre no canvas
+function rot3(v){ const {yaw, pitch} = S.cam, ca = Math.cos(yaw), sa = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const x1 = v[0]*ca - v[1]*sa, y1 = v[0]*sa + v[1]*ca; return [y1, -(v[2]*cp - x1*sp), x1*cp + v[2]*sp]; }
+let FIT = {s:1, ox:0, oy:0};
+function proj3(v){ const r = rot3(v); return [FIT.ox + FIT.s*r[0], FIT.oy + FIT.s*r[1], r[2]]; }
 function contour(G, nx, ny, map){ const seg = [], lerp = (p, q, a, b) => { const t = a/(a-b); return p.map((x,k)=>x + (q[k]-x)*t); };
   for(let i=0;i<nx;i++) for(let j=0;j<ny;j++){ const cs = [[i,j],[i+1,j],[i+1,j+1],[i,j+1]], vs = cs.map(([u,v])=>G[u][v]), pts = [];
     for(let k=0;k<4;k++){ const a = vs[k], b = vs[(k+1)%4]; if((a<0) !== (b<0)) pts.push(lerp(map(...cs[k]), map(...cs[(k+1)%4]), a, b)); }
@@ -375,30 +398,68 @@ function contour(G, nx, ny, map){ const seg = [], lerp = (p, q, a, b) => { const
 const gridZ = sd => sd.E.map(r => r.map(e => zOf(e, S.metric)));
 const uOf = (p, x) => (x - p.min)/(p.max - p.min);
 function draw3(cv, H, sd, tg){
-  const {c, w, h} = ctxOf(cv, H), {nx, ny, dx, dy, gx, gy} = sd, G = gridZ(sd), m = S.metric;
-  let zmax = m === 't' ? .05 : 1e-9; G.forEach(r => r.forEach(z => zmax = Math.max(zmax, Math.abs(z))));
-  const good = css('--good'), bad = css('--bad'), ink = css('--ink'), mut = css('--muted'), zs = .85/zmax, polys = [];
-  const P3 = (i, j) => [-1 + 2*uOf(dx, gx[i]), -1 + 2*uOf(dy, gy[j]), G[i][j]*zs];
+  const {c, w, h} = ctxOf(cv, H), {nx, ny, dx, dy, gx, gy} = sd, G = gridZ(sd), m = S.metric, font = css('--font');
+  let zlo = 0, zhi = 0; G.forEach(r => r.forEach(z => { if(isFinite(z)){ zlo = Math.min(zlo, z); zhi = Math.max(zhi, z); } }));
+  if(zhi - zlo < 1e-9){ zhi = zlo + (m === 't' ? .05 : 1); }
+  const ZB = -.75, ZT = .75, zs = (ZT - ZB)/(zhi - zlo), Zm = z => ZB + (z - zlo)*zs, z0 = Zm(0);
+  const good = css('--good'), bad = css('--bad'), ink = css('--ink'), mut = css('--muted'), line = css('--line');
+  // enquadrar a caixa: margens para os rótulos dos eixos
+  const corners = []; for(const x of [-1,1]) for(const y of [-1,1]) for(const z of [ZB,ZT]) corners.push(rot3([x,y,z]));
+  const bx0 = Math.min(...corners.map(q=>q[0])), bx1 = Math.max(...corners.map(q=>q[0])), by0 = Math.min(...corners.map(q=>q[1])), by1 = Math.max(...corners.map(q=>q[1]));
+  const pl = w < 500 ? 58 : 84, pr = w < 500 ? 62 : 70, pt = 18, pb = w < 500 ? 26 : 46, sc = Math.min((w-pl-pr)/(bx1-bx0), (h-pt-pb)/(by1-by0));
+  FIT = {s:sc, ox: pl + (w-pl-pr)/2 - sc*(bx0+bx1)/2, oy: pt + (h-pt-pb)/2 - sc*(by0+by1)/2};
+  const ctr = proj3([0,0,ZB]);
+  // chão (grelha) por baixo de tudo
+  c.lineWidth = 1; c.strokeStyle = rgba(mut, .22); c.fillStyle = rgba(mut, .07);
+  const fl = [[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y]) => proj3([x,y,ZB])); c.beginPath(); fl.forEach((q,k) => k ? c.lineTo(q[0],q[1]) : c.moveTo(q[0],q[1])); c.closePath(); c.fill();
+  for(let k=0;k<=6;k++){ const t = -1 + k/3; let A = proj3([t,-1,ZB]), B = proj3([t,1,ZB]); c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(B[0],B[1]); c.stroke(); A = proj3([-1,t,ZB]); B = proj3([1,t,ZB]); c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(B[0],B[1]); c.stroke(); }
+  // arestas da caixa, discretas, para a superfície não parecer solta
+  c.strokeStyle = rgba(mut, .18); c.lineWidth = 1; c.setLineDash([2,3]);
+  [[-1,-1],[1,-1],[1,1],[-1,1]].forEach(([x,y], k, a) => { const A = proj3([x,y,ZB]), B = proj3([x,y,ZT]), [x2,y2] = a[(k+1)%4], D = proj3([x2,y2,ZT]); c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(B[0],B[1]); c.lineTo(D[0],D[1]); c.stroke(); });
+  c.setLineDash([]);
+  // eixos nas arestas da frente do chão, com marcas e valores
+  const front = cands => cands.map(e => ({e, y:(proj3(e[0])[1] + proj3(e[1])[1])/2})).sort((u,v) => v.y - u.y)[0].e;
+  const ex = front([[[-1,-1,ZB],[1,-1,ZB]], [[-1,1,ZB],[1,1,ZB]]]), ey = front([[[-1,-1,ZB],[-1,1,ZB]], [[1,-1,ZB],[1,1,ZB]]]);
+  const fit = (t, mw) => { if(c.measureText(t).width <= mw) return t; while(t.length > 4 && c.measureText(t + '…').width > mw) t = t.slice(0, -1); return t + '…'; };
+  const axis = (e, p, idx) => { const A = proj3(e[0]), B = proj3(e[1]), M2 = [(A[0]+B[0])/2, (A[1]+B[1])/2];
+    let ox = M2[0] - ctr[0], oy = M2[1] - ctr[1]; const n = Math.hypot(ox, oy) || 1; ox /= n; oy /= n;
+    c.strokeStyle = p.col; c.lineWidth = 2; c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(B[0],B[1]); c.stroke();
+    c.font = '11.5px ' + font; c.fillStyle = mut; c.textAlign = ox > .35 ? 'left' : ox < -.35 ? 'right' : 'center'; c.textBaseline = oy > .35 ? 'top' : oy < -.35 ? 'bottom' : 'middle';
+    const tk = ticks(p.min, p.max, w < 500 ? 2 : 3);
+    tk.forEach(t => { const u = uOf(p, t), v = e[0].map((x,k) => k === idx ? -1 + 2*u : x), Q = proj3(v); c.strokeStyle = p.col; c.lineWidth = 1.2; c.beginPath(); c.moveTo(Q[0],Q[1]); c.lineTo(Q[0]+ox*5, Q[1]+oy*5); c.stroke(); c.fillText(fmtP(p, t), Q[0]+ox*9, Q[1]+oy*9); });
+    if(w < 500) return; c.font = '600 12px ' + font; c.fillStyle = p.col; const tw = Math.min(w*.42, 240), lab = fit(p.nome, tw); const lx = clamp(M2[0]+ox*30, 4 + (c.textAlign === 'right' ? c.measureText(lab).width : c.textAlign === 'center' ? c.measureText(lab).width/2 : 0), w - 4 - (c.textAlign === 'left' ? c.measureText(lab).width : c.textAlign === 'center' ? c.measureText(lab).width/2 : 0));
+    c.fillText(lab, lx, clamp(M2[1]+oy*30, 8, h-8)); };
+  axis(ex, dx, 0); axis(ey, dy, 1);
+  // eixo vertical no canto do chão mais à esquerda
+  const fc = [[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y]) => ({x, y, q:proj3([x,y,ZB])})).sort((u,v) => u.q[0] - v.q[0])[0];
+  { const A = proj3([fc.x,fc.y,ZB]), B = proj3([fc.x,fc.y,ZT]), fz = m === 'p' ? axisFmt(M.principal) : (v => nf(v*100, 0) + ' p.p.');
+    c.strokeStyle = rgba(ink, .55); c.lineWidth = 1.2; c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(B[0],B[1]); c.stroke();
+    c.font = '11.5px ' + font; c.fillStyle = mut; c.textAlign = 'right'; c.textBaseline = 'middle';
+    ticks(zlo, zhi, 4).forEach(t => { const Q = proj3([fc.x,fc.y,Zm(t)]); c.strokeStyle = rgba(ink,.55); c.beginPath(); c.moveTo(Q[0],Q[1]); c.lineTo(Q[0]-5,Q[1]); c.stroke(); c.fillStyle = Math.abs(t) < 1e-12 ? ink : mut; c.fillText(fz(t), Q[0]-8, Q[1]); });
+    c.font = '600 12px ' + font; c.fillStyle = ink; c.textAlign = 'center'; c.textBaseline = 'bottom'; c.fillText(m === 'p' ? mName(m) : mName(m) + ' − taxa', clamp(B[0], 40, w-40), Math.max(12, B[1]-8)); }
+  // superfície e plano tangente (pintor)
+  const polys = [], P3 = (i, j) => [-1 + 2*uOf(dx, gx[i]), -1 + 2*uOf(dy, gy[j]), Zm(G[i][j])];
   for(let i=0;i<nx;i++) for(let j=0;j<ny;j++){ const q = [P3(i,j), P3(i+1,j), P3(i+1,j+1), P3(i,j+1)], v = (G[i][j]+G[i+1][j]+G[i+1][j+1]+G[i][j+1])/4;
-    const sx = (q[1][2]-q[0][2])*nx/20, sy = (q[3][2]-q[0][2])*ny/20, shade = .65 + .35*clamp(.6 - (sx - sy)*1.5, 0, 1);
-    polys.push({pts:q, fill:rgba(v >= 0 ? good : bad, .78*shade + .1), stroke:rgba(ink, .10)}); }
-  for(let i=0;i<6;i++) for(let j=0;j<6;j++){ const x0 = -1+i/3, y0 = -1+j/3; polys.push({pts:[[x0,y0,0],[x0+1/3,y0,0],[x0+1/3,y0+1/3,0],[x0,y0+1/3,0]], fill:rgba(mut,.14), stroke:rgba(mut,.22)}); }
-  const xP = -1 + 2*uOf(dx, pv(dx)), yP = -1 + 2*uOf(dy, pv(dy)), zP = zOf(tg.e0, m)*zs;
+    const ux = [q[1][0]-q[0][0], q[1][1]-q[0][1], q[1][2]-q[0][2]], uy = [q[3][0]-q[0][0], q[3][1]-q[0][1], q[3][2]-q[0][2]];
+    const nrm = [ux[1]*uy[2]-ux[2]*uy[1], ux[2]*uy[0]-ux[0]*uy[2], ux[0]*uy[1]-ux[1]*uy[0]], nl = Math.hypot(...nrm) || 1, lt = Math.abs((nrm[0]*-.35 + nrm[1]*.45 + nrm[2]*.82)/nl);
+    polys.push({pts:q, fill:rgba(v >= 0 ? good : bad, .55 + .4*lt), stroke:rgba(css('--surface'), .35)}); }
+  const xP = -1 + 2*uOf(dx, pv(dx)), yP = -1 + 2*uOf(dy, pv(dy)), zP = Zm(zOf(tg.e0, m));
   const da = tg.a[m], db = tg.b[m], an = isFinite(da) ? da*(dx.max-dx.min)/2*zs : 0, bn = isFinite(db) ? db*(dy.max-dy.min)/2*zs : 0;
-  const hs = .32, mm = 4; for(let i=0;i<mm;i++) for(let j=0;j<mm;j++){ const u0 = -hs+2*hs*i/mm, u1 = -hs+2*hs*(i+1)/mm, v0 = -hs+2*hs*j/mm, v1 = -hs+2*hs*(j+1)/mm, pt = (u,v) => [xP+u, yP+v, zP + an*u + bn*v];
-    polys.push({pts:[pt(u0,v0),pt(u1,v0),pt(u1,v1),pt(u0,v1)], fill:'rgba(240,196,40,.40)', stroke:'rgba(205,160,20,.5)', bias:.08}); }
-  polys.forEach(p => { p.pp = p.pts.map(v => proj3(v, w, h)); p.z = p.pp.reduce((s,q)=>s+q[2],0)/p.pp.length + (p.bias||0); }); polys.sort((u,v) => u.z - v.z);
-  const ax = (p1, p2, lab, col) => { const A = proj3(p1,w,h), B = proj3(p2,w,h); c.strokeStyle = col; c.lineWidth = 1.2; c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(B[0],B[1]); c.stroke();
-    const Lb = proj3(p2.map((x,k)=>x + (p2[k]-p1[k])*.08), w, h); c.fillStyle = col; c.font = '600 12px ' + css('--font'); c.textBaseline = 'middle'; const tw = c.measureText(lab).width; c.textAlign = 'left'; c.fillText(lab, clamp(Lb[0]-tw/2, 4, w-tw-4), clamp(Lb[1], 10, h-10)); };
-  ax([-1,-1,-.95],[1.05,-1,-.95], short(dx.nome, 20), dx.col); ax([-1,-1,-.95],[-1,1.05,-.95], short(dy.nome, 20), dy.col); ax([-1,-1,-.95],[-1,-1,1], mName(m), ink);
-  polys.forEach(p => { c.beginPath(); p.pp.forEach((q,k) => k ? c.lineTo(q[0],q[1]) : c.moveTo(q[0],q[1])); c.closePath(); c.fillStyle = p.fill; c.fill(); c.strokeStyle = p.stroke; c.lineWidth = .6; c.stroke(); });
-  c.strokeStyle = ink; c.lineWidth = 2.6; contour(G, nx, ny, (i,j) => [-1+2*uOf(dx, gx[i]), -1+2*uOf(dy, gy[j]), .004]).forEach(([p1,p2]) => { const A = proj3(p1,w,h), B = proj3(p2,w,h); c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(B[0],B[1]); c.stroke(); });
-  const arr = (v, col, lab) => { const A = proj3([xP,yP,zP],w,h), B = proj3([xP+v[0], yP+v[1], zP+v[2]],w,h); c.strokeStyle = col; c.lineWidth = 3; c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(B[0],B[1]); c.stroke();
+  const hs = .3, mm = 4; for(let i=0;i<mm;i++) for(let j=0;j<mm;j++){ const u0 = -hs+2*hs*i/mm, u1 = -hs+2*hs*(i+1)/mm, v0 = -hs+2*hs*j/mm, v1 = -hs+2*hs*(j+1)/mm, pt = (u,v) => [xP+u, yP+v, zP + an*u + bn*v];
+    polys.push({pts:[pt(u0,v0),pt(u1,v0),pt(u1,v1),pt(u0,v1)], fill:'rgba(240,196,40,.42)', stroke:'rgba(205,160,20,.55)', bias:.06}); }
+  polys.forEach(p => { p.pp = p.pts.map(v => proj3(v)); p.z = p.pp.reduce((s,q)=>s+q[2],0)/p.pp.length + (p.bias||0); }); polys.sort((u,v) => u.z - v.z);
+  polys.forEach(p => { c.beginPath(); p.pp.forEach((q,k) => k ? c.lineTo(q[0],q[1]) : c.moveTo(q[0],q[1])); c.closePath(); c.fillStyle = p.fill; c.fill(); c.strokeStyle = p.stroke; c.lineWidth = .7; c.stroke(); });
+  c.strokeStyle = ink; c.lineWidth = 2.6; c.lineCap = 'round'; contour(G, nx, ny, (i,j) => [-1+2*uOf(dx, gx[i]), -1+2*uOf(dy, gy[j]), z0 + .004]).forEach(([p1,p2]) => { const A = proj3(p1), B = proj3(p2); c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(B[0],B[1]); c.stroke(); }); c.lineCap = 'butt';
+  // P, a sua sombra no chão e as derivadas parciais
+  const Pp = proj3([xP,yP,zP]), Pf = proj3([xP,yP,ZB]); c.setLineDash([3,3]); c.strokeStyle = rgba(ink,.45); c.lineWidth = 1; c.beginPath(); c.moveTo(Pp[0],Pp[1]); c.lineTo(Pf[0],Pf[1]); c.stroke(); c.setLineDash([]);
+  c.fillStyle = rgba(ink,.35); c.beginPath(); c.arc(Pf[0],Pf[1],3,0,7); c.fill();
+  const arr = (v, col, lab) => { const A = proj3([xP,yP,zP]), B = proj3([xP+v[0], yP+v[1], zP+v[2]]); if(Math.hypot(B[0]-A[0], B[1]-A[1]) < 8) return; c.strokeStyle = col; c.lineWidth = 3; c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(B[0],B[1]); c.stroke();
     const ang = Math.atan2(B[1]-A[1], B[0]-A[0]); c.fillStyle = col; c.beginPath(); c.moveTo(B[0],B[1]); c.lineTo(B[0]-10*Math.cos(ang-.4), B[1]-10*Math.sin(ang-.4)); c.lineTo(B[0]-10*Math.cos(ang+.4), B[1]-10*Math.sin(ang+.4)); c.closePath(); c.fill();
-    c.font = '600 12px ' + css('--font'); c.textAlign = 'center'; c.fillText(lab, B[0] + 14*Math.cos(ang), B[1] + 14*Math.sin(ang)); };
-  arr([.45, 0, an*.45], dx.col, '∂/∂x'); arr([0, .45, bn*.45], dy.col, '∂/∂y');
-  const Pp = proj3([xP,yP,zP],w,h); c.fillStyle = '#e5304d'; c.beginPath(); c.arc(Pp[0],Pp[1],5.5,0,7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.stroke();
-  c.fillStyle = ink; c.font = '600 13px ' + css('--font'); c.textAlign = 'left'; c.fillText('P', Pp[0]+9, Pp[1]-9);
+    c.font = '600 12px ' + font; c.textAlign = 'center'; c.textBaseline = 'middle'; const tx = B[0] + 16*Math.cos(ang), ty = B[1] + 16*Math.sin(ang);
+    c.lineWidth = 3; c.strokeStyle = rgba(css('--surface'), .85); c.strokeText(lab, tx, ty); c.fillText(lab, tx, ty); };
+  arr([.42, 0, an*.42], dx.col, '∂/∂x'); arr([0, .42, bn*.42], dy.col, '∂/∂y');
+  c.fillStyle = '#e5304d'; c.beginPath(); c.arc(Pp[0],Pp[1],5.5,0,7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.stroke();
+  c.font = '600 13px ' + font; c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineWidth = 3; c.strokeStyle = rgba(css('--surface'), .85); c.strokeText('P', Pp[0]+9, Pp[1]-10); c.fillStyle = ink; c.fillText('P', Pp[0]+9, Pp[1]-10);
   C.pick = null; C.rot = true;
 }
 function draw2(cv, H, sd, tg){
@@ -434,7 +495,7 @@ function drawProfile(cv, H){
   const d = profData(p), m = S.metric, e0 = ev(), bad = css('--bad');
   const series = m === 'p' ? [{v:d.es.map(e => e.v), col:p.col, w:2.6}] : [{v:d.es.map(e => e.t), col:p.col, w:2.6}, {v:d.es.map(e => e.k), col:css('--ink'), w:1.4, dash:[5,4]}];
   const g = lineChart(cv, d.xs, series, m === 'p' ? {ref:0, neg:true, fy:axisFmt(M.principal), fx:t => fmtP(p, t)} : {fy:v => nf(v*100, 0) + '%', fx:t => fmtP(p, t)}, H);
-  const cr = critical(p); if(cr != null){ g.c.setLineDash([5,4]); g.c.strokeStyle = bad; g.c.lineWidth = 1.4; g.c.beginPath(); g.c.moveTo(g.X(cr), g.T); g.c.lineTo(g.X(cr), g.h-g.B); g.c.stroke(); g.c.setLineDash([]);
+  const cr = critical(p); if(cr != null && !critFar(p)){ g.c.setLineDash([5,4]); g.c.strokeStyle = bad; g.c.lineWidth = 1.4; g.c.beginPath(); g.c.moveTo(g.X(cr), g.T); g.c.lineTo(g.X(cr), g.h-g.B); g.c.stroke(); g.c.setLineDash([]);
     const right = g.X(cr) > g.w - 130; g.c.fillStyle = bad; g.c.textAlign = right ? 'right' : 'left'; g.c.textBaseline = 'top'; g.c.fillText('crítico ≈ ' + fmtP(p, cr), g.X(cr) + (right ? -6 : 6), g.T+2); }
   const yv = m === 'p' ? e0.v : e0.t; if(isFinite(yv)){ g.c.fillStyle = p.col; g.c.beginPath(); g.c.arc(g.X(pv(p)), g.Y(yv), 6, 0, 7); g.c.fill(); g.c.strokeStyle = css('--surface'); g.c.lineWidth = 2; g.c.stroke(); }
   C.rot = false; C.pick = e => { const r = cv.getBoundingClientRect(), f = (e.clientX - r.left - g.L)/(g.w - g.L - g.Rr); setV(p, snap(p, p.min + f*(p.max-p.min))); };
@@ -465,7 +526,7 @@ function drawTime(cv, H){
 let drag = null;
 $('cMain').addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; $('cMain').setPointerCapture(e.pointerId); stopAnim(); if(C.pick){ C.pick(e); quick(); } });
 $('cMain').addEventListener('pointermove', e => { if(!drag) return;
-  if(C.rot){ S.cam.yaw += (e.clientX-drag[0])*.01; S.cam.pitch = clamp(S.cam.pitch + (e.clientY-drag[1])*.01, -.2, 1.45); drag = [e.clientX, e.clientY]; const sd = surfData(); if(sd) draw3($('cMain'), stageH(), sd, tangent()); }
+  if(C.rot){ S.cam.yaw += (e.clientX-drag[0])*.01; S.cam.pitch = clamp(S.cam.pitch + (e.clientY-drag[1])*.01, .12, 1.35); drag = [e.clientX, e.clientY]; const sd = surfData(); if(sd) draw3($('cMain'), stageH(), sd, tangent()); }
   else if(C.pick){ C.pick(e); quick(); } });
 ['pointerup','pointercancel'].forEach(t => $('cMain').addEventListener(t, () => { if(drag && !C.rot) full(); drag = null; }));
 
@@ -491,7 +552,7 @@ function calc(){
     out.push({f:'<b>∂/∂y ≈ [f(x₀, y₀ + h) − f(x₀, y₀ − h)] ÷ 2h</b>', n:esc(meur(tg.b.p*dy.step)) + ' por ' + esc(unit(dy))});
     out.push({f:'<b>Plano tangente: f ≈ f(P) + ∂f/∂x (x − x₀) + ∂f/∂y (y − y₀)</b>', n:'', ref:'É a análise de sensibilidade linear · HO VI, p. 182 a 187'});
     out.push({f:'<b>Valor crítico de x pela aproximação linear</b>: x₀ − f(P) ÷ ∂f/∂x', n:isFinite(lin) && tg.a.p !== 0 ? esc(fmtP(dx, pv(dx) - lin)) : '—'});
-    out.push({f:'<b>Valor crítico de x exato</b> (procura no modelo; a diferença vem da curvatura)', n:cr == null ? 'fora do intervalo' : esc(fmtP(dx, cr))});
+    out.push({f:'<b>Valor crítico de x exato</b> (procura no modelo; a diferença vem da curvatura)', n:cr == null ? 'não chega a zero' : esc(fmtP(dx, cr)) + (critFar(dx) ? ' (fora da barra)' : '')});
     if(M.tir) out.push({f:'<b>' + esc(M.tir.nome) + ' = taxa ⇔ ' + esc(M.principal.nome) + ' = 0</b>: as duas superfícies têm a mesma fronteira', n:'margem ' + esc(pp(tg.e0.t - tg.e0.k)), ref:'A TIR é o maior custo do capital que o projeto suporta · HO III, slide 22'}); }
   if(M.horizonte){ const d = timeData(), hz = M.horizonte, curI = M.opcoes ? Math.max(0, d.opts.findIndex(o => o.v === pv(M.opcoes))) : 0, cur = d.E[curI], iMin = cur.findIndex(e => e.v >= 0);
     out.push({f:'<b>Horizonte mínimo para ' + esc(M.principal.nome) + ' ≥ 0</b>' + (M.opcoes ? ' com «' + esc(d.opts[curI].label) + '»' : ''), n:iMin < 0 ? 'não chega no intervalo' : esc(fmtP(hz, d.ns[iMin])), ref:'Horizonte = vida útil = mín(vida técnica, vida económica) · HO III, slide 3'});
@@ -536,7 +597,11 @@ $('serSel').addEventListener('click', e => { const b = e.target.closest('[data-s
 $('serTg').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if(b){ S.serAcc = !S.serAcc; b.classList.toggle('on', S.serAcc); series(); } });
 function series(){
   const sr = M.series; document.querySelectorAll('#serSel button').forEach(b => b.classList.toggle('on', +b.dataset.s === S.ser));
-  const row = sr.rows[S.ser], vals = row.cells.map(c => nval(BOOK.value(c.sheet, c.r, c.c))), labs = sr.labels.map(l => show(l));
+  const row = sr.rows[S.ser]; let vals = row.cells.map(c => nval(BOOK.value(c.sheet, c.r, c.c))), labs = sr.labels.map(l => typeof l === 'number' && Number.isInteger(l) ? String(l) : show(l));
+  // cortar os períodos depois do horizonte: colunas em que cada série é zero ou fica parada (acumulados), com pelo menos uma a zero
+  const RV = sr.rows.map(rw => rw.cells.map(c => nval(BOOK.value(c.sheet, c.r, c.c)))), z = v => !isFinite(v) || Math.abs(v) < 1e-9;
+  let last = vals.length - 1; while(last > 0 && RV.every(r => z(r[last]) || Math.abs(r[last] - r[last-1]) < 1e-9) && RV.some(r => z(r[last]))) last--;
+  vals = vals.slice(0, last + 1); labs = labs.slice(0, last + 1);
   const {c, w, h} = ctxOf($('cSer')); const n = vals.length; let acc = 0; const A = vals.map(v => acc += isFinite(v) ? v : 0);
   const all = vals.concat(S.serAcc ? A : []).concat([0]).filter(isFinite); let lo = Math.min(...all), hi = Math.max(...all); const pad = (hi-lo)*.06 || 1; lo -= pad; hi += pad;
   const fy = axisFmt(null), L = Math.ceil(Math.max(...ticks(lo, hi, 5).map(t => c.measureText(fy(t)).width))) + 12, Rr = 12, T = 12, B = 30;
@@ -559,19 +624,24 @@ function sens(){
   const {c, w, h} = ctxOf($('cTor'), Math.max(160, 36 + items.length*30)); c.font = '12.5px ' + css('--font');
   const fit = (t, mw) => { if(c.measureText(t).width <= mw) return t; while(t.length > 4 && c.measureText(t + '…').width > mw) t = t.slice(0, -1); return t + '…'; };
   const L = Math.min(w*.42, Math.max(...items.map(it => c.measureText(it.p.nome).width)) + 14), Rr = 16, T = 22, rh = (h-T-8)/Math.max(1, items.length);
-  const all = items.flatMap(i => [i.a, i.b]).concat([v0, 0]).filter(isFinite), mn = Math.min(...all), mx = Math.max(...all), X = v => L + (v-mn)/((mx-mn)||1)*(w-L-Rr), ink = css('--ink');
+  const all = items.flatMap(i => [i.a, i.b]).concat([v0]).filter(isFinite); let mn = Math.min(...all), mx = Math.max(...all);
+  // o zero só entra no eixo quando está perto; senão as barras ficavam espremidas num canto
+  const z0 = (mn <= 0 && mx >= 0) || Math.min(Math.abs(mn), Math.abs(mx)) < (mx - mn)*0.6; if(z0){ mn = Math.min(mn, 0); mx = Math.max(mx, 0); }
+  { const pd = (mx - mn)*0.04 || 1; if(!(z0 && mn === 0)) mn -= pd; if(!(z0 && mx === 0)) mx += pd; }
+  const X = v => L + (v-mn)/((mx-mn)||1)*(w-L-Rr), ink = css('--ink');
   c.fillStyle = css('--muted'); c.textAlign = 'center'; c.textBaseline = 'top'; const fy = axisFmt(M.principal);
   ticks(mn, mx, w < 420 ? 3 : 5).forEach(t => { c.fillText(fy(t), X(t), 2); c.strokeStyle = css('--line'); c.beginPath(); c.moveTo(X(t), T-4); c.lineTo(X(t), h-4); c.stroke(); });
-  c.strokeStyle = css('--bad'); c.lineWidth = 1.5; c.beginPath(); c.moveTo(X(0), T-4); c.lineTo(X(0), h-4); c.stroke();
+  if(z0){ c.strokeStyle = css('--bad'); c.lineWidth = 1.5; c.beginPath(); c.moveTo(X(0), T-4); c.lineTo(X(0), h-4); c.stroke(); c.lineWidth = 1; }
   c.strokeStyle = ink; c.setLineDash([4,3]); c.beginPath(); c.moveTo(X(v0), T-4); c.lineTo(X(v0), h-4); c.stroke(); c.setLineDash([]);
   items.forEach((it, k) => { const y = T + k*rh;
     c.fillStyle = rgba(it.p.col, .45); c.fillRect(X(Math.min(v0, it.a)), y+rh*.2, Math.abs(X(it.a)-X(v0)), rh*.6);
     c.fillStyle = it.p.col; c.fillRect(X(Math.min(v0, it.b)), y+rh*.2, Math.abs(X(it.b)-X(v0)), rh*.6);
     c.fillStyle = ink; c.textAlign = 'right'; c.textBaseline = 'middle'; c.font = '12.5px ' + css('--font'); c.fillText(fit(it.p.nome, L-12), L-8, y+rh/2); });
-  $('torLeg').innerHTML = '<span>Cor clara: parâmetro −' + nf(dl*100, 0) + '%. Cor forte: +' + nf(dl*100, 0) + '% (se o valor atual é 0, ±' + nf(dl*100, 0) + '% do intervalo).</span><span>Tracejado: valor atual. Linha vermelha: zero.</span>';
-  let tb = '<tr><th>Parâmetro</th><th>Atual</th><th>Crítico</th><th>Margem</th><th>Tipo</th></tr>';
+  $('torLeg').innerHTML = '<span>Cor clara: parâmetro −' + nf(dl*100, 0) + '%. Cor forte: +' + nf(dl*100, 0) + '% (se o valor atual é 0, ±' + nf(dl*100, 0) + '% do intervalo).</span><span>Tracejado: valor atual' + (z0 ? '. Linha vermelha: zero' : ' (' + esc(fmtR(M.principal, v0)) + ')') + '.</span>';
+  let tb = '<tr><th>Parâmetro</th><th>Atual</th><th>Crítico</th><th>Margem</th><th class="tp">Tipo</th></tr>';
   sliders().forEach(p => { const cr = critical(p), x = pv(p), m = cr == null || x === 0 ? null : (x - cr)/x;
-    tb += '<tr><td style="color:'+p.col+';font-weight:600">'+esc(p.nome)+'</td><td>'+esc(fmtP(p, x))+'</td><td>'+(cr == null ? 'fora do intervalo' : esc(fmtP(p, cr)))+'</td><td class="'+(m == null ? '' : v0 >= 0 ? 'pos' : 'neg')+'">'+(m == null ? '—' : nf(Math.abs(m)*100, 1) + '%')+'</td><td>'+esc(TIPO[p.tipo] || p.tipo || '—')+'</td></tr>'; });
+    const tp = esc(TIPO[p.tipo] || p.tipo || '—');
+    tb += '<tr><td><span style="color:'+p.col+';font-weight:600">'+esc(p.nome)+'</span><span class="tpm">'+tp+'</span></td><td>'+esc(fmtP(p, x))+'</td><td>'+(cr == null ? '<span class="muted">não chega a zero</span>' : esc(fmtP(p, cr)) + (critFar(p) ? ' <span class="far" title="Fora dos limites da barra">fora da barra</span>' : ''))+'</td><td class="'+(m == null ? '' : v0 >= 0 ? 'pos' : 'neg')+'">'+(m == null ? '—' : nf(Math.abs(m)*100, 1) + '%')+'</td><td class="tp">'+tp+'</td></tr>'; });
   $('tCrit').innerHTML = tb;
 }
 $('torSel').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if(b){ S.tor = +b.dataset.d; sens(); } });
