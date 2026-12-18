@@ -108,7 +108,7 @@ const pause = () => new Promise(r => setTimeout(r, 0));
 function busy(t){ const b = $('busy'); if(!b) return; b.hidden = !t; if(t) b.textContent = t; }
 function setup(m){
   M = m; C = {}; busy(null);
-  M.params.forEach(p => p.base = pv(p));
+  M.params.forEach(p => p.base = pv(p)); M.base0 = null;
   const sp = sliders()[0], t0 = performance.now(); for(let i=0;i<10;i++) ev(sp ? {[sp.id]: sp.base + (i%2 ? sp.step : 0)} : {}); TEVAL = Math.max(0.05, (performance.now() - t0)/10);
   const sl = sliders(), nh = sl.filter(p => p !== M.horizonte);
   S.focus = (nh[0] || sl[0] || {}).id; S.ax.x = S.focus; S.ax.y = (nh[1] || sl.find(p => p.id !== S.focus) || {}).id;
@@ -120,6 +120,7 @@ function setup(m){
   $('viewSel').querySelector('[data-v="sup"]').hidden = $('viewSel').querySelector('[data-v="mapa"]').hidden = sl.length < 2;
   if(sl.length < 2 && (S.view === 'sup' || S.view === 'mapa')) S.view = 'perfil';
   $('tabbar').querySelector('[data-t="cen"]').hidden = !M.scen;
+  M.base0 = ev();
   setTab(location.hash.slice(1) || 'modelo');
 }
 
@@ -249,14 +250,20 @@ function verdict(){
   const v = nval(rv(M.principal)), restrKo = M.restr.some(r => rv(r) !== true);
   return v < 0 || !isFinite(v) ? {col:css('--bad'), label:'Não avançar', sub:M.principal.nome + ' abaixo de zero'} : restrKo ? {col:css('--warn'), label:'Avançar com condições', sub:'cria valor; há restrições por cumprir'} : {col:css('--good'), label:'Avançar', sub:'cria valor e cumpre as restrições'};
 }
+const isBase = () => M.params.every(p => pv(p) === p.base);
+function resetBase(){ if(!M) return; stopAnim(); M.params.forEach(p => setV(p, p.base)); full(); }
+function delta(e){ const b = M.base0; if(!b || isBase()) return null;
+  return S.metric === 'p' ? {t:(e.v - b.v >= 0 ? '+' : '−') + meur(Math.abs(e.v - b.v)).replace(/^-/, ''), up:e.v >= b.v} : {t:pp(e.t - b.t), up:e.t >= b.t}; }
 function headline(vd){
-  const e = ev(), k = e.k;
+  const e = ev(), k = e.k, d = delta(e);
+  $('hlD').hidden = !d; if(d){ $('hlDt').textContent = d.t + ' face ao caso base'; $('hlDt').className = d.up ? 'up' : 'dn'; }
   if(S.metric === 'p'){ $('hlL').textContent = M.principal.nome; $('hlV').textContent = fmtR(M.principal, rv(M.principal)); $('hlS').textContent = M.taxa ? 'à taxa de ' + pct(k) + (M.tir ? ' · ' + M.tir.nome + ' ' + pct(e.t) : '') : ''; }
   else { $('hlL').textContent = M.tir.nome; $('hlV').textContent = isFinite(e.t) ? pct(e.t) : 'não existe'; $('hlS').textContent = M.taxa ? M.taxa.nome + ' ' + pct(k) + ' · margem ' + pp(e.t - k) : ''; }
   $('hlV').style.color = (S.metric === 'p' ? e.v >= 0 : e.t >= k) ? css('--good') : css('--bad');
   $('verdict').innerHTML = '<span class="dot" style="background:'+vd.col+'"></span>' + esc(vd.label);
 }
 $('verdict').addEventListener('click', () => go('calc'));
+$('hlR').addEventListener('click', resetBase);
 
 /* ---------- escolher o VAL/TIR que se quer: um parâmetro ajusta-se sozinho (o «Atingir objetivo» do Excel) ---------- */
 function parseNum(t){ let s = String(t).trim().toLowerCase().replace(/€|%|\s| /g, ''); let mul = 1;
@@ -397,7 +404,7 @@ function contour(G, nx, ny, map){ const seg = [], lerp = (p, q, a, b) => { const
     if(pts.length === 2) seg.push(pts); else if(pts.length === 4){ seg.push([pts[0],pts[1]]); seg.push([pts[2],pts[3]]); } } return seg; }
 const gridZ = sd => sd.E.map(r => r.map(e => zOf(e, S.metric)));
 const uOf = (p, x) => (x - p.min)/(p.max - p.min);
-function draw3(cv, H, sd, tg){
+function draw3(cv, H, sd, tg, opt){ opt = opt || {};
   const {c, w, h} = ctxOf(cv, H), {nx, ny, dx, dy, gx, gy} = sd, G = gridZ(sd), m = S.metric, font = css('--font');
   let zlo = 0, zhi = 0; G.forEach(r => r.forEach(z => { if(isFinite(z)){ zlo = Math.min(zlo, z); zhi = Math.max(zhi, z); } }));
   if(zhi - zlo < 1e-9){ zhi = zlo + (m === 't' ? .05 : 1); }
@@ -445,7 +452,7 @@ function draw3(cv, H, sd, tg){
     polys.push({pts:q, fill:rgba(v >= 0 ? good : bad, .55 + .4*lt), stroke:rgba(css('--surface'), .35)}); }
   const xP = -1 + 2*uOf(dx, pv(dx)), yP = -1 + 2*uOf(dy, pv(dy)), zP = Zm(zOf(tg.e0, m));
   const da = tg.a[m], db = tg.b[m], an = isFinite(da) ? da*(dx.max-dx.min)/2*zs : 0, bn = isFinite(db) ? db*(dy.max-dy.min)/2*zs : 0;
-  const hs = .3, mm = 4; for(let i=0;i<mm;i++) for(let j=0;j<mm;j++){ const u0 = -hs+2*hs*i/mm, u1 = -hs+2*hs*(i+1)/mm, v0 = -hs+2*hs*j/mm, v1 = -hs+2*hs*(j+1)/mm, pt = (u,v) => [xP+u, yP+v, zP + an*u + bn*v];
+  const hs = .3, mm = opt.noTan ? 0 : 4; for(let i=0;i<mm;i++) for(let j=0;j<mm;j++){ const u0 = -hs+2*hs*i/mm, u1 = -hs+2*hs*(i+1)/mm, v0 = -hs+2*hs*j/mm, v1 = -hs+2*hs*(j+1)/mm, pt = (u,v) => [xP+u, yP+v, zP + an*u + bn*v];
     polys.push({pts:[pt(u0,v0),pt(u1,v0),pt(u1,v1),pt(u0,v1)], fill:'rgba(240,196,40,.42)', stroke:'rgba(205,160,20,.55)', bias:.06}); }
   polys.forEach(p => { p.pp = p.pts.map(v => proj3(v)); p.z = p.pp.reduce((s,q)=>s+q[2],0)/p.pp.length + (p.bias||0); }); polys.sort((u,v) => u.z - v.z);
   polys.forEach(p => { c.beginPath(); p.pp.forEach((q,k) => k ? c.lineTo(q[0],q[1]) : c.moveTo(q[0],q[1])); c.closePath(); c.fillStyle = p.fill; c.fill(); c.strokeStyle = p.stroke; c.lineWidth = .7; c.stroke(); });
@@ -457,7 +464,7 @@ function draw3(cv, H, sd, tg){
     const ang = Math.atan2(B[1]-A[1], B[0]-A[0]); c.fillStyle = col; c.beginPath(); c.moveTo(B[0],B[1]); c.lineTo(B[0]-10*Math.cos(ang-.4), B[1]-10*Math.sin(ang-.4)); c.lineTo(B[0]-10*Math.cos(ang+.4), B[1]-10*Math.sin(ang+.4)); c.closePath(); c.fill();
     c.font = '600 12px ' + font; c.textAlign = 'center'; c.textBaseline = 'middle'; const tx = B[0] + 16*Math.cos(ang), ty = B[1] + 16*Math.sin(ang);
     c.lineWidth = 3; c.strokeStyle = rgba(css('--surface'), .85); c.strokeText(lab, tx, ty); c.fillText(lab, tx, ty); };
-  arr([.42, 0, an*.42], dx.col, '∂/∂x'); arr([0, .42, bn*.42], dy.col, '∂/∂y');
+  if(!opt.noTan){ arr([.42, 0, an*.42], dx.col, '∂/∂x'); arr([0, .42, bn*.42], dy.col, '∂/∂y'); }
   c.fillStyle = '#e5304d'; c.beginPath(); c.arc(Pp[0],Pp[1],5.5,0,7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.stroke();
   c.font = '600 13px ' + font; c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineWidth = 3; c.strokeStyle = rgba(css('--surface'), .85); c.strokeText('P', Pp[0]+9, Pp[1]-10); c.fillStyle = ink; c.fillText('P', Pp[0]+9, Pp[1]-10);
   C.pick = null; C.rot = true;
@@ -708,9 +715,9 @@ new MutationObserver(prodTheme).observe(document.documentElement, {attributes:tr
 window.addEventListener('hashchange', () => setTab(location.hash.slice(1)));
 // quick: só o que se vê enquanto arrastas; full: zonas das barras e o resto, quando paras
 let raf = 0, idle = 0;
-function quick(){ if(!M) return; paintParams(false); headline(verdict()); if(S.tab === 'modelo') drawStage(); }
+function quick(){ if(!M) return; paintParams(false); headline(verdict()); if(S.tab === 'modelo') drawStage(); if(window.VPP) VPP.quick(); }
 function full(){ if(!M) return; clearTimeout(idle); quick(); paintParams(true);
-  if(S.tab === 'sens') sens(); else if(S.tab === 'cen') cenarios(); else if(S.tab === 'calc') calc(); else if(S.tab === 'mais') mais(); }
+  if(S.tab === 'sens') sens(); else if(S.tab === 'cen') cenarios(); else if(S.tab === 'calc') calc(); else if(S.tab === 'mais') mais(); if(window.VPP) VPP.full(); }
 function update(){ if(!raf) raf = requestAnimationFrame(() => { raf = 0; quick(); }); clearTimeout(idle); idle = setTimeout(full, TEVAL > 1 ? 260 : 120); }
 if(window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if(M) full(); });
 window.addEventListener('resize', () => { if(M){ measure(); quick(); } });
@@ -718,4 +725,8 @@ window.addEventListener('resize', () => { if(M){ measure(); quick(); } });
 /* ---------- modelo embutido (versão para um projeto concreto) ---------- */
 if(window.VP_EMBED){ try { const bin = atob(window.VP_EMBED), u = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i);
   $('empty').hidden = true; load({name: window.VP_EMBED_NAME || 'modelo.xlsx', arrayBuffer: async () => u.buffer}); } catch(e){ console.error(e); $('empty').hidden = false; } }
+/* ---------- API para o modo apresentação (js/present.js) ---------- */
+Object.defineProperties(window.VP, Object.getOwnPropertyDescriptors({ get M(){ return M }, get FILE(){ return FILE }, get BOOK(){ return BOOK }, S, get C(){ return C }, set C(x){ C = x }, $, ev, pv, setV, rv, P, nval, sliders, critical, critFar, zoneOf, critApprox,
+  fmtP, fmtR, pct, pp, meur, nf, nfg, esc, css, rgba, short, TIPO, verdict, quick, full, update, go, setFocus, setGroup, surfData, tangent, draw3, draw2, gridZ, stopAnim,
+  isBase, resetBase, withOv, axisFmt, ticks, ctxOf, openProd, snap }));
 })();

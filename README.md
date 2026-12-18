@@ -38,6 +38,22 @@ No computador, o modelo fica à esquerda e as barras à direita.
 
 **Exportar Excel com estes valores** devolve o mesmo ficheiro com os novos valores na coluna Base. Os resultados vêm já recalculados.
 
+## Na apresentação
+
+- **Apresentar** abre o modo apresentação em ecrã cheio, construído a partir do Excel aberto. Tem sete passos:
+  1. resultado;
+  2. o que mais pesa (tornado com barras);
+  3. até onde aguenta (valores críticos e margens);
+  4. superfície dos dois pressupostos mais importantes;
+  5. processo produtivo;
+  6. cenários;
+  7. recomendação (condições para avançar e riscos a acompanhar).
+- **Navegação:** ← → para mudar de passo, Esc para sair.
+- **Mexer ao vivo:** em todos os passos podes mexer nos pressupostos e o VAL e a TIR do topo mudam.
+- **E se…?** (tecla /): procura um pressuposto pelo nome e mexe-lhe. A app mostra o novo VAL e a diferença face ao caso base.
+- **Caso base:** são os valores do ficheiro. A diferença aparece por baixo do VAL. «Repor caso base» (tecla B) volta a eles.
+- **Projetor / Portátil:** «Projetor» passa ao tema claro, com letra maior e mais contraste. «Portátil» segue o tema do sistema. A escolha não fica guardada.
+
 ## Privacidade: começa sempre do zero
 
 - A app não tem contas, servidor nem base de dados.
@@ -158,6 +174,7 @@ js/engine.js          livro em memória e avaliação das fórmulas
 js/xlsx.js            leitura e escrita de .xlsx (zip + XML) sem bibliotecas
 js/contract.js        leitura das folhas Parametros, Resultados, Cenarios e Series
 js/app.js             ecrãs, gráficos e interação
+js/present.js         modo apresentação, «E se…?», caso base e ecrã projetor/portátil
 exemplos/             Excel de exemplo (caso público do Handout III)
 ```
 

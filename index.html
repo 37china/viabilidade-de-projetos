@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=20261212a">
+<link rel="stylesheet" href="css/app.css?v=20261218a">
 </head>
 <body>
 
@@ -56,10 +56,43 @@
   </details>
 </div>
 
+<!-- PESQUISA «E se…?» -->
+<div class="find" id="find" hidden role="dialog" aria-modal="true" aria-label="Procurar um pressuposto">
+  <div class="find-box">
+    <div class="find-in"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="findIn" placeholder="E se… (escreve um pressuposto: preço, custo, taxa…)" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
+    <div class="find-list" id="findList" role="listbox"></div>
+  </div>
+</div>
+
+<!-- APRESENTAÇÃO -->
+<div class="pres" id="pres" hidden role="dialog" aria-modal="true" aria-label="Modo apresentação">
+  <div class="pbar">
+    <div class="pttl"><span id="pNum"></span><b id="pTtl"></b></div>
+    <div class="pdots" id="pDots"></div>
+    <div class="pmet" id="pMet"></div>
+    <div class="pacts">
+      <button class="act" id="pAsk" type="button" title="E se…? (tecla /)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span>E se…?</span></button>
+      <button class="act" id="pBase" type="button" title="Repor o caso base (tecla B)"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.5-5.8"/><path d="M4 4v5h5"/></svg><span>Caso base</span></button>
+      <button class="act" id="pScr" type="button" title="Projetor / portátil"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="11" rx="1.5"/><path d="M9 20h6M12 16v4"/></svg></button>
+      <button class="act" id="pX" type="button" title="Sair (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+  </div>
+  <div class="pstage" id="pStage"></div>
+  <div class="pask" id="pAskBox" hidden></div>
+  <button class="pnav prev" id="pPrev" type="button" aria-label="Anterior"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <button class="pnav next" id="pNext" type="button" aria-label="Seguinte"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  <div class="phint">← → para mudar · / para «E se…?» · B caso base · Esc para sair</div>
+</div>
+
 <!-- APP -->
 <div id="appv" hidden>
   <header class="hdr">
-    <div class="ttl"><b>Viabilidade de Projetos</b><span id="fname"></span></div>
+    <div class="bar"><div class="ttl"><b>Viabilidade de Projetos</b><span id="fname"></span></div>
+      <div class="acts">
+        <button class="act" id="askBtn" type="button" title="Procurar um pressuposto e mexer nele (tecla /)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span>E se…?</span></button>
+        <button class="act" id="scrBtn" type="button" title="Trocar entre projetor (claro, letra grande) e portátil"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="11" rx="1.5"/><path d="M9 20h6M12 16v4"/></svg><span id="scrL">Portátil</span></button>
+        <button class="act pri" id="presBtn" type="button" title="Modo apresentação em ecrã cheio"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></svg><span>Apresentar</span></button>
+      </div></div>
     <div class="metric" id="metric" role="tablist" aria-label="Critério"><button data-m="p" class="on" role="tab"></button><button data-m="t" role="tab"></button></div>
   </header>
 
@@ -68,7 +101,7 @@
     <section class="view on" id="v-modelo">
       <div class="stage" id="stage">
         <div class="headline">
-          <div class="hl"><div class="hl-l" id="hlL"></div><button class="hl-v" id="hlV" title="Toca para escolher o valor que queres e ajustar um parâmetro"></button><div class="hl-s" id="hlS"></div></div>
+          <div class="hl"><div class="hl-l" id="hlL"></div><button class="hl-v" id="hlV" title="Toca para escolher o valor que queres e ajustar um parâmetro"></button><div class="hl-s" id="hlS"></div><div class="hl-d" id="hlD" hidden><span id="hlDt"></span><button type="button" id="hlR">Repor caso base</button></div></div>
           <button class="verdict" id="verdict"></button>
         </div>
         <form class="seek" id="seek" hidden autocomplete="off" onsubmit="return false">
@@ -127,13 +160,14 @@
   </div></nav>
 </div>
 
-<script src="js/formula.js?v=20261212a"></script>
-<script src="js/funcs.js?v=20261212a"></script>
-<script src="js/engine.js?v=20261212a"></script>
-<script src="js/xlsx.js?v=20261212a"></script>
-<script src="js/contract.js?v=20261212a"></script>
-<script src="js/auto.js?v=20261212a"></script>
-<script src="js/app.js?v=20261212a"></script>
+<script src="js/formula.js?v=20261218a"></script>
+<script src="js/funcs.js?v=20261218a"></script>
+<script src="js/engine.js?v=20261218a"></script>
+<script src="js/xlsx.js?v=20261218a"></script>
+<script src="js/contract.js?v=20261218a"></script>
+<script src="js/auto.js?v=20261218a"></script>
+<script src="js/app.js?v=20261218a"></script>
+<script src="js/present.js?v=20261218a"></script>
 <script>
 // modo sem rede (só no site; no Claude a app vem embutida e não precisa)
 if('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost') && !window.VP_PROD_HTML) navigator.serviceWorker.register('sw.js').catch(() => {});
