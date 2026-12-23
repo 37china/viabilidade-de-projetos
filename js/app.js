@@ -440,7 +440,7 @@ function draw3(cv, H, sd, tg, opt){ opt = opt || {};
   // enquadrar a caixa: margens para os rótulos dos eixos
   const corners = []; for(const x of [-1,1]) for(const y of [-1,1]) for(const z of [ZB,ZT]) corners.push(rot3([x,y,z]));
   const bx0 = Math.min(...corners.map(q=>q[0])), bx1 = Math.max(...corners.map(q=>q[0])), by0 = Math.min(...corners.map(q=>q[1])), by1 = Math.max(...corners.map(q=>q[1]));
-  const pl = w < 500 ? 58 : 84, pr = w < 500 ? 62 : 70, pt = 18, pb = w < 500 ? 26 : 46, sc = Math.min((w-pl-pr)/(bx1-bx0), (h-pt-pb)/(by1-by0));
+  const pl = w < 500 ? 58 : 84, pr = w < 500 ? 62 : 70, pt = 22, pb = w < 500 ? 46 : 52, sc = Math.min((w-pl-pr)/(bx1-bx0), (h-pt-pb)/(by1-by0));
   FIT = {s:sc, ox: pl + (w-pl-pr)/2 - sc*(bx0+bx1)/2, oy: pt + (h-pt-pb)/2 - sc*(by0+by1)/2};
   const ctr = proj3([0,0,ZB]);
   // chão (grelha) por baixo de tudo
@@ -458,19 +458,34 @@ function draw3(cv, H, sd, tg, opt){ opt = opt || {};
   const axis = (e, p, idx) => { const A = proj3(e[0]), B = proj3(e[1]), M2 = [(A[0]+B[0])/2, (A[1]+B[1])/2];
     let ox = M2[0] - ctr[0], oy = M2[1] - ctr[1]; const n = Math.hypot(ox, oy) || 1; ox /= n; oy /= n;
     c.strokeStyle = p.col; c.lineWidth = 2; c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(B[0],B[1]); c.stroke();
-    c.font = '11.5px ' + font; c.fillStyle = mut; c.textAlign = ox > .35 ? 'left' : ox < -.35 ? 'right' : 'center'; c.textBaseline = oy > .35 ? 'top' : oy < -.35 ? 'bottom' : 'middle';
-    const tk = ticks(p.min, p.max, w < 500 ? 2 : 3);
-    tk.forEach(t => { const u = uOf(p, t), v = e[0].map((x,k) => k === idx ? -1 + 2*u : x), Q = proj3(v); c.strokeStyle = p.col; c.lineWidth = 1.2; c.beginPath(); c.moveTo(Q[0],Q[1]); c.lineTo(Q[0]+ox*5, Q[1]+oy*5); c.stroke(); c.fillText(fmtP(p, t), Q[0]+ox*9, Q[1]+oy*9); });
-    if(w < 500) return; c.font = '600 12px ' + font; c.fillStyle = p.col; const tw = Math.min(w*.42, 240), lab = fit(p.nome, tw); const lx = clamp(M2[0]+ox*30, 4 + (c.textAlign === 'right' ? c.measureText(lab).width : c.textAlign === 'center' ? c.measureText(lab).width/2 : 0), w - 4 - (c.textAlign === 'left' ? c.measureText(lab).width : c.textAlign === 'center' ? c.measureText(lab).width/2 : 0));
-    c.fillText(lab, lx, clamp(M2[1]+oy*30, 8, h-8)); };
+    const al = ox > .35 ? 'left' : ox < -.35 ? 'right' : 'center', bl = oy > .35 ? 'top' : oy < -.35 ? 'bottom' : 'middle', small = w < 500;
+    c.font = (small ? '10.5px ' : '11.5px ') + font;
+    // marcas: sempre as pontas do intervalo visíveis; as do meio só se não se atropelarem quando a caixa roda
+    let tk = ticks(p.min, p.max, 3); if(tk.length < 2) tk = [p.min, p.max];
+    const pts = tk.map(t => { const u = uOf(p, t), v = e[0].map((x,k) => k === idx ? -1 + 2*u : x); return {t, Q:proj3(v), lab:fmtP(p, t)}; }).sort((a, b) => a.Q[0] - b.Q[0] || a.Q[1] - b.Q[1]);
+    const keep = []; pts.forEach(q => { const prev = keep[keep.length - 1], need = c.measureText(q.lab).width*Math.max(.35, Math.abs(B[0]-A[0])/(Math.hypot(B[0]-A[0], B[1]-A[1]) || 1)) + 12; if(!prev || Math.hypot(q.Q[0]-prev.Q[0], q.Q[1]-prev.Q[1]) >= Math.max(need, 16)) keep.push(q); });
+    keep.forEach(({Q}) => { c.strokeStyle = p.col; c.lineWidth = 1.2; c.beginPath(); c.moveTo(Q[0],Q[1]); c.lineTo(Q[0]+ox*5, Q[1]+oy*5); c.stroke(); });
+    later.push(() => { const tickTxt = []; // os valores pintam-se no fim, depois de ver se algum fica por baixo do nome do eixo
+      c.font = (small ? '600 11px ' : '600 12px ') + font; c.textAlign = al; c.textBaseline = bl; const tw = Math.min(w*(small ? .5 : .42), 240), lab = fit(p.nome, tw), lw = c.measureText(lab).width;
+      // o nome fica por fora dos valores das marcas, na direção em que eles se afastam do eixo
+      c.font = (small ? '10.5px ' : '11.5px ') + font; const tmw = Math.max(0, ...keep.map(q => c.measureText(q.lab).width)); c.font = (small ? '600 11px ' : '600 12px ') + font;
+      const off = 9 + Math.max(Math.abs(oy)*13, Math.abs(ox)*tmw) + 7;
+      const lx = clamp(M2[0]+ox*off, 4 + (al === 'right' ? lw : al === 'center' ? lw/2 : 0), w - 4 - (al === 'left' ? lw : al === 'center' ? lw/2 : 0));
+      const ly = clamp(M2[1]+oy*off, 8, h-8), box = (x, y, tw2, th) => { const x0 = al === 'right' ? x - tw2 : al === 'center' ? x - tw2/2 : x, y0 = bl === 'bottom' ? y - th : bl === 'middle' ? y - th/2 : y; return [x0 - 3, y0 - 2, x0 + tw2 + 3, y0 + th + 2]; };
+      const tb = box(lx, ly, lw, 13); halo(lab, lx, ly, p.col);
+      c.font = (small ? '10.5px ' : '11.5px ') + font; c.textAlign = al; c.textBaseline = bl;
+      keep.forEach(({Q, lab: tl}) => { const x = Q[0]+ox*9, y = Q[1]+oy*9, r = box(x, y, c.measureText(tl).width, 12); if(r[0] < tb[2] && r[2] > tb[0] && r[1] < tb[3] && r[3] > tb[1]) return; halo(tl, x, y, mut); }); }); };
+  const later = [], halo = (t, x, y, col) => { c.lineWidth = 3.2; c.lineJoin = 'round'; c.strokeStyle = rgba(css('--surface'), .9); c.strokeText(t, x, y); c.fillStyle = col; c.fillText(t, x, y); };
   axis(ex, dx, 0); axis(ey, dy, 1);
   // eixo vertical no canto do chão mais à esquerda
   const fc = [[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y]) => ({x, y, q:proj3([x,y,ZB])})).sort((u,v) => u.q[0] - v.q[0])[0];
   { const A = proj3([fc.x,fc.y,ZB]), B = proj3([fc.x,fc.y,ZT]), fz = m === 'p' ? axisFmt(M.principal) : (v => nf(v*100, 0) + ' p.p.');
     c.strokeStyle = rgba(ink, .55); c.lineWidth = 1.2; c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(B[0],B[1]); c.stroke();
-    c.font = '11.5px ' + font; c.fillStyle = mut; c.textAlign = 'right'; c.textBaseline = 'middle';
-    ticks(zlo, zhi, 4).forEach(t => { const Q = proj3([fc.x,fc.y,Zm(t)]); c.strokeStyle = rgba(ink,.55); c.beginPath(); c.moveTo(Q[0],Q[1]); c.lineTo(Q[0]-5,Q[1]); c.stroke(); c.fillStyle = Math.abs(t) < 1e-12 ? ink : mut; c.fillText(fz(t), Q[0]-8, Q[1]); });
-    c.font = '600 12px ' + font; c.fillStyle = ink; c.textAlign = 'center'; c.textBaseline = 'bottom'; c.fillText(m === 'p' ? mName(m) : mName(m) + ' − taxa', clamp(B[0], 40, w-40), Math.max(12, B[1]-8)); }
+    const zt = ticks(zlo, zhi, 4).map(t => ({t, Q:proj3([fc.x,fc.y,Zm(t)])}));
+    zt.forEach(({Q}) => { c.strokeStyle = rgba(ink,.55); c.beginPath(); c.moveTo(Q[0],Q[1]); c.lineTo(Q[0]-5,Q[1]); c.stroke(); });
+    later.push(() => { c.font = (w < 500 ? '10.5px ' : '11.5px ') + font; c.textAlign = 'right'; c.textBaseline = 'middle'; zt.forEach(({t, Q}) => halo(fz(t), Q[0]-8, Q[1], Math.abs(t) < 1e-12 ? ink : mut));
+      c.font = '600 12px ' + font; c.textBaseline = 'bottom'; const zl = m === 'p' ? mName(m) : mName(m) + ' − taxa', zw = c.measureText(zl).width;
+      c.textAlign = 'left'; halo(zl, clamp(B[0] - zw/2, 4, w - 4 - zw), Math.max(14, B[1]-8), ink); }); }
   // superfície e plano tangente (pintor)
   const polys = [], P3 = (i, j) => [-1 + 2*uOf(dx, gx[i]), -1 + 2*uOf(dy, gy[j]), Zm(G[i][j])];
   for(let i=0;i<nx;i++) for(let j=0;j<ny;j++){ const q = [P3(i,j), P3(i+1,j), P3(i+1,j+1), P3(i,j+1)], v = (G[i][j]+G[i+1][j]+G[i+1][j+1]+G[i][j+1])/4;
@@ -484,6 +499,7 @@ function draw3(cv, H, sd, tg, opt){ opt = opt || {};
   polys.forEach(p => { p.pp = p.pts.map(v => proj3(v)); p.z = p.pp.reduce((s,q)=>s+q[2],0)/p.pp.length + (p.bias||0); }); polys.sort((u,v) => u.z - v.z);
   polys.forEach(p => { c.beginPath(); p.pp.forEach((q,k) => k ? c.lineTo(q[0],q[1]) : c.moveTo(q[0],q[1])); c.closePath(); c.fillStyle = p.fill; c.fill(); c.strokeStyle = p.stroke; c.lineWidth = .7; c.stroke(); });
   c.strokeStyle = ink; c.lineWidth = 2.6; c.lineCap = 'round'; contour(G, nx, ny, (i,j) => [-1+2*uOf(dx, gx[i]), -1+2*uOf(dy, gy[j]), z0 + .004]).forEach(([p1,p2]) => { const A = proj3(p1), B = proj3(p2); c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(B[0],B[1]); c.stroke(); }); c.lineCap = 'butt';
+  later.forEach(f => f()); c.lineJoin = 'miter';
   // P, a sua sombra no chão e as derivadas parciais
   const Pp = proj3([xP,yP,zP]), Pf = proj3([xP,yP,ZB]); c.setLineDash([3,3]); c.strokeStyle = rgba(ink,.45); c.lineWidth = 1; c.beginPath(); c.moveTo(Pp[0],Pp[1]); c.lineTo(Pf[0],Pf[1]); c.stroke(); c.setLineDash([]);
   c.fillStyle = rgba(ink,.35); c.beginPath(); c.arc(Pf[0],Pf[1],3,0,7); c.fill();
