@@ -8,7 +8,7 @@ const $ = V.$, esc = V.esc;
 let SL = [], cur = 0, open = false, ORDER = [], CRIT = null, askId = null, scr = 'portatil';
 const strip = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const typing = e => { const t = e.target; return t && (t.tagName === 'INPUT' && t.type !== 'range' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); };
-const projName = () => V.FILE.replace(/\.(xlsx|xlsm)$/i, '').replace(/[_]+/g, ' ').trim() || 'O projeto';
+const projName = () => (V.M && V.M.titulo) || V.FILE.replace(/\.(xlsx|xlsm)$/i, '').replace(/[_]+/g, ' ').trim() || 'O projeto';
 
 /* ---------- ecrã: projetor (claro, letra grande) ou portátil (tema do sistema) ---------- */
 function setScreen(m){
@@ -27,13 +27,15 @@ const valTxt = v => V.fmtR(M().principal, v);
 function deltaTxt(e){ const b = M().base0; if(!b || V.isBase()) return '';
   const d = e.v - b.v; return '<span class="' + (d >= 0 ? 'up' : 'dn') + '">' + (d >= 0 ? '+' : '−') + esc(V.meur(Math.abs(d))) + '</span> face ao caso base'; }
 function torItems(list, dl){ const v0 = V.ev().v;
-  return list.map(p => { const x = V.pv(p), d = x === 0 ? dl*(p.max-p.min) : Math.abs(x)*dl;
+  return list.map(p => { const x = V.pv(p), d = p.dShock ? p.dShock*dl/0.1 : x === 0 ? dl*(p.max-p.min) : Math.abs(x)*dl;
     return {p, x, lo: x - d, hi: x + d, a: V.ev({[p.id]: x - d}).v, b: V.ev({[p.id]: x + d}).v, v0}; }); }
 function rankParams(){ const list = V.sliders().filter(p => p !== M().horizonte);
   return torItems(list, 0.1).map(it => Object.assign(it, {span: Math.abs(it.b - it.a)})).sort((x, y) => y.span - x.span).map(it => it.p); }
 function crits(){ // valor crítico e margem dos parâmetros mais importantes (só nos recálculos completos)
-  return ORDER.slice(0, 8).map(p => { const cr = V.critical(p), x = V.pv(p), m = cr == null || x === 0 ? null : (x - cr)/x;
+  // choques (folha Risco): a margem é a distância ao valor crítico, medida em choques típicos (1 choque típico = 10%)
+  return ORDER.slice(0, 8).map(p => { const cr = V.critical(p), x = V.pv(p), m = cr == null ? null : p.dShock ? (x - cr)/p.dShock*0.1 : x === 0 ? null : (x - cr)/x;
     return {p, x, cr, m, far: V.critFar(p), down: cr != null && cr < x}; }); }
+const mTxt = c => c.m == null ? '—' : c.p.dShock ? V.fmtP(c.p, Math.abs(c.cr - c.x)).replace(/^\+/, '') : V.nf(Math.abs(c.m)*100, Math.abs(c.m) < 0.1 ? 1 : 0) + '%';
 const tipoOf = p => p.tipo === 'controlavel' ? 'cond' : p.tipo === 'mercado' ? 'risk' : 'anl';
 
 /* ---------- barra de cima: critério em direto ---------- */
@@ -70,7 +72,7 @@ const SLIDES = {
 
   pesos: { t: 'O que mais pesa', build(el){
       const top = ORDER.slice(0, 6);
-      el.innerHTML = '<div class="s-head"><h2>O que mais mexe no ' + esc(M().principal.nome) + '</h2><p>Cada barra mostra o ' + esc(M().principal.nome) + ' com o pressuposto 10% abaixo (cor clara) e 10% acima (cor forte). Arrasta as barras da esquerda para testar ao vivo.</p></div>' +
+      el.innerHTML = '<div class="s-head"><h2>O que mais mexe no ' + esc(M().principal.nome) + '</h2><p>' + (M().profile === 'risco' ? 'Cada barra mostra o ' + esc(M().principal.nome) + ' com o choque da folha Risco nos dois sentidos: ±10% em preços, quantidades e CAPEX, ±0,5 p.p. nas taxas, ±15 dias no PMR' : 'Cada barra mostra o ' + esc(M().principal.nome) + ' com o pressuposto 10% abaixo (cor clara) e 10% acima (cor forte)') + '. Arrasta as barras da esquerda para testar ao vivo.</p></div>' +
         '<div class="tor">' + top.map(p => '<div class="trow" style="--c:' + p.col + '"><div class="tn"><b>' + esc(p.nome) + '</b><div class="tsl"><input type="range" data-p="' + esc(p.id) + '" min="' + p.min + '" max="' + p.max + '" step="' + p.step + '" aria-label="' + esc(p.nome) + '"><output data-o="' + esc(p.id) + '"></output></div></div>' +
           '<div class="tb" data-b="' + esc(p.id) + '"><i class="lo"></i><i class="hi"></i><span class="la"></span><span class="lb"></span></div></div>').join('') +
         '<div class="taxis"><span id="tAx0"></span><em id="tAxV"></em><span id="tAx1"></span></div></div>';
@@ -97,8 +99,18 @@ const SLIDES = {
         const say = c.cr == null ? 'Não anula o ' + esc(M().principal.nome) + ' dentro de valores plausíveis.' :
           'O ' + esc(M().principal.nome) + ' fica a zero se ' + (c.down ? 'descer' : 'subir') + ' até <b>' + esc(V.fmtP(p, c.cr)) + '</b>' + (c.far ? ' (fora da barra)' : '') + '.';
         return '<div class="cc ' + k + '" style="--c:' + p.col + '"><div class="ch"><b>' + esc(p.nome) + '</b><span class="tg">' + tag + '</span></div>' +
-          '<div class="cn"><div><span>hoje</span><b>' + esc(V.fmtP(p, c.x)) + '</b></div><div><span>margem</span><b class="' + (mg != null && mg < 0.15 ? 'dn' : '') + '">' + (mg == null ? '—' : V.nf(mg*100, mg < 0.1 ? 1 : 0) + '%') + '</b></div></div>' +
+          '<div class="cn"><div><span>hoje</span><b>' + esc(V.fmtP(p, c.x)) + '</b></div><div><span>margem</span><b class="' + (mg != null && mg < 0.15 ? 'dn' : '') + '">' + esc(mTxt(c)) + '</b></div></div>' +
           '<div class="cg"><i style="width:' + (mg == null ? 100 : Math.min(100, mg*100)) + '%"></i></div><p>' + say + '</p></div>'; }).join(''); } },
+
+  lin: { t: 'A 3.ª linha', build(el){
+      el.innerHTML = '<div class="s-head"><h2>Vale a pena a 3.ª linha de prensagem?</h2><p>O mesmo modelo calculado duas vezes, com os choques que estiverem nas barras: sem e com a 3.ª linha a partir do ano 4.</p></div>' +
+        '<div class="s-lin"><div class="lc" id="l2"></div><div class="lop"><span>valor da opção</span><b id="lD"></b><small id="lDs"></small></div><div class="lc" id="l3"></div></div><div class="lrows" id="lR"></div>'; },
+    upd(el){ const c = V.linhas(); if(!c) return; const m = M(), f = v => valTxt(v), cell = (id, k) => { const x = c[k];
+        $(id).innerHTML = '<div class="ln">' + (k === 'a' ? '2 linhas' : '3 linhas') + (c.cur === (k === 'a' ? 2 : 3) ? ' <em>ativo</em>' : '') + '</div><div class="lv ' + (x.v >= 0 ? 'up' : 'dn') + '">' + esc(f(x.v)) + '</div>' + (m.tir ? '<div class="lt">' + esc(m.tir.nome) + ' ' + (isFinite(x.t) ? V.pct(x.t) : '—') + '</div>' : ''); };
+      cell('l2', 'a'); cell('l3', 'b'); const d = c.b.v - c.a.v;
+      $('lD').textContent = (d >= 0 ? '+' : '−') + V.meur(Math.abs(d)); $('lD').className = d >= 0 ? 'up' : 'dn';
+      $('lDs').textContent = d >= 0 ? 'a 3.ª linha cria valor (VAL3 − VAL2)' : 'a 3.ª linha destrói valor (VAL3 − VAL2)';
+      $('lR').innerHTML = c.rows.map(r => '<div><span>' + esc(r.nome) + '</span><b>' + esc(V.fmtR(r.r, r.a)) + '</b><b>' + esc(V.fmtR(r.r, r.b)) + '</b></div>').join(''); } },
 
   sup: { t: 'A superfície', build(el){
       const [x, y] = ORDER; el.innerHTML = '<div class="s-head"><h2>Os dois pressupostos que mais pesam, ao mesmo tempo</h2><p id="sCap"></p></div><div class="s-sup"><canvas id="pCv"></canvas>' +
@@ -123,7 +135,8 @@ const SLIDES = {
     upd(el, heavy){ if(!heavy && el._done) return; el._done = true; const m = M(), sc = m.scen, tot = V.S.prob.reduce((a, b) => a + b, 0) || 1, pr = V.S.prob.map(x => x/tot);
       const res = sc.names.map((n, i) => { const ov = {}; Object.keys(sc.values).forEach(id => { const v = sc.values[id][i]; if(typeof v === 'number') ov[id] = v; }); return V.withOv(ov, () => V.nval(V.rv(m.principal))); });
       const E = res.reduce((a, v, i) => a + pr[i]*v, 0), sd = Math.sqrt(res.reduce((a, v, i) => a + pr[i]*Math.pow(v - E, 2), 0)), pN = res.reduce((a, v, i) => a + (v < 0 ? pr[i] : 0), 0);
-      res.forEach((v, i) => { $('scP' + i).textContent = V.nf(pr[i]*100, 0) + '% de probabilidade'; $('scV' + i).textContent = valTxt(v); $('scV' + i).className = 'sv ' + (v >= 0 ? 'up' : 'dn'); });
+      const big = m.principal.fmt === 'eur' && res.some(v => Math.abs(v) >= 1e6), vt = v => big ? V.nf(v/1e6, 2) + ' M€' : valTxt(v);
+      res.forEach((v, i) => { $('scP' + i).textContent = V.nf(pr[i]*100, 0) + '% de probabilidade'; $('scV' + i).textContent = vt(v); $('scV' + i).className = 'sv ' + (v >= 0 ? 'up' : 'dn'); });
       const all = res.concat([E, 0]); let mn = Math.min(...all), mx = Math.max(...all); const pd = (mx - mn)*0.08 || 1; mn -= pd; mx += pd; const X = v => (v - mn)/(mx - mn)*100;
       $('scLine').innerHTML = '<i class="z" style="left:' + X(0) + '%"><span>' + esc(m.principal.nome) + ' = 0</span></i>' + '<em style="left:' + X(E) + '%"><span>valor esperado</span></em>' + res.map((v, i) => '<b class="' + (v >= 0 ? 'up' : 'dn') + '" style="left:' + X(v) + '%;--s:' + (0.8 + pr[i]*1.4) + '"><span>' + esc(sc.names[i]) + '<small>' + esc(V.axisFmt(m.principal)(v)) + '</small></span></b>').join('');
       $('scSt').innerHTML = '<div><span>Valor esperado</span><b class="' + (E >= 0 ? 'up' : 'dn') + '">' + esc(valTxt(E)) + '</b></div><div><span>Desvio-padrão</span><b>' + esc(valTxt(sd)) + '</b></div><div><span>Probabilidade de ' + esc(m.principal.nome) + ' &lt; 0</span><b class="' + (pN > 0 ? 'dn' : 'up') + '">' + V.nf(pN*100, 0) + '%</b></div><div><span>Coeficiente de variação</span><b>' + (E !== 0 ? V.nf(sd/Math.abs(E), 2) : '—') + '</b></div>'; } },
@@ -133,7 +146,7 @@ const SLIDES = {
     upd(el, heavy){ const m = M(), e = V.ev(), vd = V.verdict();
       $('dV').innerHTML = '<i style="background:' + vd.col + '"></i><div><b>' + esc(vd.label) + '</b><span>' + esc(m.principal.nome) + ' de ' + esc(valTxt(e.v)) + (m.tir && isFinite(e.t) ? ' · ' + esc(m.tir.nome) + ' de ' + V.pct(e.t) : '') + '</span></div>';
       if(!heavy && el._done) return; el._done = true; if(!CRIT || heavy) CRIT = crits();
-      const line = c => '<li style="--c:' + c.p.col + '"><b>' + esc(c.p.nome) + '</b> ' + (c.cr == null ? 'sem valor crítico plausível' : (c.down ? 'não abaixo de ' : 'não acima de ') + '<b>' + esc(V.fmtP(c.p, c.cr)) + '</b>') + (c.m != null ? ' <span>margem ' + V.nf(Math.abs(c.m)*100, 0) + '%</span>' : '') + '</li>';
+      const line = c => '<li style="--c:' + c.p.col + '"><b>' + esc(c.p.nome) + '</b> ' + (c.cr == null ? 'sem valor crítico plausível' : (c.down ? 'não abaixo de ' : 'não acima de ') + '<b>' + esc(V.fmtP(c.p, c.cr)) + '</b>') + (c.m != null ? ' <span>margem ' + esc(mTxt(c)) + '</span>' : '') + '</li>';
       const by = k => CRIT.filter(c => tipoOf(c.p) === k || (k === 'cond' && tipoOf(c.p) === 'anl')).sort((a, b) => (a.m == null ? 9 : Math.abs(a.m)) - (b.m == null ? 9 : Math.abs(b.m))).slice(0, 4);
       const typed = CRIT.some(c => tipoOf(c.p) !== 'anl'), cols = el.querySelector('.dcols');
       if(!typed){ // o modelo não diz o que é controlável e o que é de mercado: uma só lista
@@ -159,7 +172,8 @@ function drawSup(){ const cv = $('pCv'); if(!cv) return; const sd = V.surfData()
   const a = tg.a.p, b = tg.b.p, f = q => V.meur(q).replace(' €', ''); $('sCap').innerHTML = 'Cada ponto da superfície é o ' + esc(M().principal.nome) + ' para uma combinação de <b style="color:' + sd.dx.col + '">' + esc(sd.dx.nome) + '</b> e <b style="color:' + sd.dy.col + '">' + esc(sd.dy.nome) + '</b>. A linha escura é ' + esc(M().principal.nome) + ' = 0 e o ponto vermelho é o caso atual. Arrasta para rodar.'; }
 
 /* ---------- navegação ---------- */
-function slideList(){ const m = M(), l = ['res', 'pesos', 'crit'];
+function slideList(){ const m = M(), l = ['res']; if(ORDER.length) l.push('pesos', 'crit');
+  if(m.linhas) l.push('lin');
   if(ORDER.length >= 2) l.push('sup');
   if(window.VP_PROD_HTML || document.getElementById('prodF')) l.push('prod');
   if(m.scen) l.push('cen'); l.push('dec'); return l; }

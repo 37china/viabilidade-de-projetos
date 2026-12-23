@@ -19,10 +19,11 @@ const pp = x => isFinite(x) ? (x >= 0 ? '+' : '') + nf(x*100, 2) + ' p.p.' : '�
 const decOf = s => s >= 1 ? 0 : Math.min(4, Math.max(0, Math.ceil(-Math.log10(s) - 1e-9)));
 function fmtP(p, v){
   if(p.opts){ const o = p.opts.find(o => o.v === v); return o ? o.label : nf(v, 0); }
-  const u = (p.unid || '').trim();
-  if(u === '%') return nf(v*100, decOf((p.step || .01)*100)) + '%';
+  const u = (p.unid || '').trim(), sg = p.signed && v > 1e-12 ? '+' : '';
+  if(u === '%') return sg + nf(v*100, decOf((p.step || .01)*100)) + '%';
+  if(u === 'p.p.') return sg + nf(v*100, 2) + ' p.p.';
   if(u === '€') return nfg(v, Math.abs(v) >= 1000 ? 0 : 2) + ' €';
-  return nf(v, decOf(p.step || 1)) + (u ? ' ' + u : '');
+  return sg + nf(v, decOf(p.step || 1)) + (u ? ' ' + u : '');
 }
 function fmtR(r, v){ if(isErr(v)) return v.e; if(typeof v === 'string') return v;
   switch(r.fmt){ case 'eur': return meur(v); case 'pct': return pct(v); case 'anos': return typeof v === 'number' && isFinite(v) ? nf(v, 2) + ' anos' : '—'; case 'bool': return v ? 'Sim' : 'Não'; default: return show(v); } }
@@ -63,11 +64,15 @@ function critical(p){
   let out = null;
   if(i >= 0){
     if(p === M.horizonte){ let prev = null; for(let n = z.xs[i]; n <= z.xs[i+1] + 1e-9; n += p.step){ const v = ev({[p.id]:n}).v; if(prev && (prev.v < 0) !== (v < 0)){ out = v >= 0 ? n : prev.n; break; } prev = {n, v}; } }
-    else { let a = z.xs[i], b = z.xs[i+1], fa = z.es[i].v; for(let k=0;k<18;k++){ const m = (a+b)/2, fm = ev({[p.id]:m}).v; if(fa*fm <= 0) b = m; else { a = m; fa = fm; } } out = (a+b)/2; }
+    else { // regula falsi (Illinois): poucas avaliações num modelo quase linear, sem perder o enquadramento da bissecção
+      let a = z.xs[i], b = z.xs[i+1], fa = z.es[i].v, fb = z.es[i+1].v, side = 0; const tol = Math.max(0.5, Math.abs(ev().v)*1e-9);
+      for(let k=0;k<30;k++){ const m = fb !== fa ? b - fb*(b - a)/(fb - fa) : (a + b)/2, fm = ev({[p.id]:m}).v; out = m;
+        if(!isFinite(fm) || Math.abs(fm) <= tol || Math.abs(b - a) <= Math.abs(p.step)*1e-4) break;
+        if(fa*fm < 0){ b = m; fb = fm; if(side === -1) fa /= 2; side = -1; } else { a = m; fa = fm; if(side === 1) fb /= 2; side = 1; } } }
   }
   let far = false;
   if(out == null && p !== M.horizonte && z.es.length > 1){
-    const f = x => ev({[p.id]:x}).v, tol = Math.max(0.5, Math.abs(ev().v)*1e-7), b0 = pv(p), lim = Math.abs(b0) + 50*(p.max - p.min);
+    const f = x => ev({[p.id]:x}).v, tol = Math.max(0.5, Math.abs(ev().v)*1e-7), b0 = pv(p), lim = Math.abs(b0) + (p.dShock ? 10*p.dShock : 50*(p.max - p.min)); // choques: até 10 choques típicos (±100%, ±5 p.p., ±150 dias)
     let x0 = z.xs[0], f0 = z.es[0].v, x1 = z.xs[z.xs.length-1], f1 = z.es[z.es.length-1].v;
     for(let k=0;k<12 && isFinite(f0) && isFinite(f1) && f1 !== f0;k++){
       const x2 = x1 - f1*(x1 - x0)/(f1 - f0); if(!isFinite(x2) || Math.abs(x2) > lim || (b0 > 0 && x2 < 0) || (b0 < 0 && x2 > 0) || ((p.unid || '').trim() === '%' && b0 >= 0 && x2 > 1)) break;
@@ -99,6 +104,15 @@ async function load(file, opt){
     let m = null;
     if(!opt.auto){ try { m = VP.readContract(BOOK); } catch(e){ if(!/Não encontrei a folha/.test(e.message)) throw e; } }
     if(m) m.hasContract = true;
+    else if(!opt.auto && VP.readRisco && (m = VP.readRisco(BOOK))){
+      busy('A confirmar os choques da folha Risco…'); await pause(); m.hasContract = false;
+      const pc = m.principal.cell, dead = VP.checkWiring(BOOK, m, () => BOOK.value(pc.sheet, pc.r, pc.c));
+      m.params.forEach(p => { if(p.onlyKpi) p.fonte = 'Não mexe no ' + m.principal.nome + ' (a Ku), só nos indicadores com dívida (VAL ao WACC e do investidor). ' + p.fonte; });
+      if(dead.length === m.params.filter(p => !p.opts).length){ dead.forEach(p => p.fixo = true); m.scen = null;
+        m.warn.unshift('Neste ficheiro a folha Risco não está ligada ao modelo: nenhum choque mexe no VAL. Nenhuma fórmula do modelo usa as células «Choque efetivo». As barras dos choques e os cenários ficam desligados.'); m.riscoDead = true; }
+      else if(dead.length){ dead.forEach(p => p.fixo = true); m.warn.push('Choques sem efeito neste ficheiro (ficam sem barra): ' + dead.map(p => p.nome).join(', ') + '.'); }
+      const ext = [...BOOK.frozen.values()].filter(w => /outro ficheiro/.test(w)).length; if(ext) m.warn.push(ext + ' célula' + (ext > 1 ? 's ligam' : ' liga') + ' a outro ficheiro Excel: a app usa o último valor guardado.');
+    }
     else { const an = await VP.autoAnalyze(BOOK, {onProgress: (t) => busy(t)}); m = VP.autoBuild(BOOK, an); m.hasContract = hasContract(BOOK); }
     setup(m);
   } catch(e){ console.error(e); busy(null); $('err').textContent = 'Não consegui ler o ficheiro: ' + e.message; $('err').hidden = false; $('empty').hidden = false; $('appv').hidden = true; }
@@ -114,6 +128,7 @@ function setup(m){
   S.focus = (nh[0] || sl[0] || {}).id; S.ax.x = S.focus; S.ax.y = (nh[1] || sl.find(p => p.id !== S.focus) || {}).id;
   S.prob = M.scen ? M.scen.prob.map(x => Math.round(x*100)) : []; S.trace = [M.principal.cell]; S.ser = 0; S.grp = '*';
   if(!M.tir) S.metric = 'p';
+  { const w = $('hlW'); if(w){ w.hidden = !M.riscoDead; if(M.riscoDead) w.innerHTML = '<b>A folha Risco deste ficheiro não está ligada ao modelo.</b>Nenhuma fórmula usa as células «Choque efetivo», por isso os choques e os cenários ficam desligados. Se houver uma versão do modelo com a folha Risco ligada, abre essa.'; } }
   $('empty').hidden = true; $('appv').hidden = false; $('fname').textContent = FILE + (M.auto ? ' · automático' : '');
   buildMetric(); buildParams(); buildAxes(); buildScen(); buildSeries(); buildTraceSel(); buildAuto(); measure(); $('seek').hidden = true; $('seekMsg').hidden = true;
   $('viewSel').querySelector('[data-v="tempo"]').hidden = !M.horizonte;
@@ -220,19 +235,26 @@ function setFocus(id, keepAxes){
   document.querySelectorAll('.prm').forEach(el => el.classList.toggle('focus', el.id === 'prm-'+id));
 }
 function paintParams(withZones){
-  const good = rgba(css('--good'), .30), bad = rgba(css('--bad'), .50);
+  if(withZones){ ZQ = []; clearTimeout(ZT); }
   M.params.forEach(p => {
     $('v-'+p.id).textContent = fmtP(p, pv(p));
     if(p.opts){ document.querySelectorAll('[data-o="'+p.id+'"]').forEach(b => b.classList.toggle('on', +b.dataset.v === pv(p))); return; }
     if(p.fixo) return;
     const el = $('r-'+p.id); if(+el.value !== pv(p)) el.value = pv(p);
     if(!withZones) return;
-    const z = zoneOf(p), n = z.xs.length - 1, stops = [];
+    const c = C['z:'+p.id]; if(c && c.key === keyEx([p.id])) paintZone(p, c); else ZQ.push(p);
+  });
+  clearTimeout(ZT); if(ZQ.length) ZT = setTimeout(zoneStep, 0);
+}
+let ZQ = [], ZT = 0;
+function zoneStep(){ const p = ZQ.shift(); if(!p || !M || !M.params.includes(p)) { ZQ = []; return; } paintZone(p, zoneOf(p)); if(ZQ.length) ZT = setTimeout(zoneStep, 0); }
+function paintZone(p, z){ const good = rgba(css('--good'), .30), bad = rgba(css('--bad'), .50), el = $('r-'+p.id); if(!el) return;
+  { const n = z.xs.length - 1, stops = [];
     for(let i=0;i<n;i++){ const col = (z.es[i].v + z.es[i+1].v)/2 >= 0 ? good : bad, a = (z.xs[i]-p.min)/(p.max-p.min)*100, b = (z.xs[i+1]-p.min)/(p.max-p.min)*100; stops.push(col+' '+a+'%', col+' '+b+'%'); }
     el.style.background = 'linear-gradient(90deg,'+stops.join(',')+')';
     const cr = critApprox(p, z), all = z.es.map(e => e.v);
     $('c-'+p.id).textContent = cr != null ? 'crítico ≈ ' + fmtP(p, cr) : all.every(v => v >= 0) ? 'sempre ≥ 0 no intervalo' : all.every(v => v < 0) ? 'sempre < 0 no intervalo' : '';
-  });
+  }
 }
 function stopAnim(){ S.anim = null; }
 function animate(id){
@@ -250,6 +272,11 @@ function verdict(){
   const v = nval(rv(M.principal)), restrKo = M.restr.some(r => rv(r) !== true);
   return v < 0 || !isFinite(v) ? {col:css('--bad'), label:'Não avançar', sub:M.principal.nome + ' abaixo de zero'} : restrKo ? {col:css('--warn'), label:'Avançar com condições', sub:'cria valor; há restrições por cumprir'} : {col:css('--good'), label:'Avançar', sub:'cria valor e cumpre as restrições'};
 }
+// alínea h): o mesmo livro com o interruptor das linhas nos dois valores, com os choques atuais
+function linhas(){ if(!M || !M.linhas) return null; const p = P(M.linhas), key = 'lin:' + keyEx([p.id]), c = C[key]; if(c) return c;
+  const rows = M.results.filter(r => r !== M.principal && r !== M.tir && r !== M.taxa && r !== M.wacc && r.fmt !== 'pct').slice(0, 5);
+  const one = v => withOv({[p.id]: v}, () => Object.assign(ev(), {x: rows.map(r => nval(rv(r)))}));
+  const a = one(2), b = one(3); return C[key] = {a, b, cur: pv(p), rows: rows.map((r, i) => ({r, nome: r.nome, a: a.x[i], b: b.x[i]}))}; }
 const isBase = () => M.params.every(p => pv(p) === p.base);
 function resetBase(){ if(!M) return; stopAnim(); M.params.forEach(p => setV(p, p.base)); full(); }
 function delta(e){ const b = M.base0; if(!b || isBase()) return null;
@@ -365,7 +392,7 @@ const stageH = () => window.innerWidth >= 1000 ? 430 : Math.round(clamp(window.i
 function surfData(){
   const dx = P(S.ax.x), dy = P(S.ax.y); if(!dx || !dy || dx === dy) return null;
   const key = dx.id + '/' + dy.id + '/' + keyEx([dx.id, dy.id]); if(C.surf && C.surf.key === key) return C.surf;
-  const base = clamp(Math.floor(Math.sqrt(400/TEVAL)), 8, 20);
+  const base = clamp(Math.floor(Math.sqrt(400/TEVAL)), TEVAL > 12 ? 6 : 8, 20);
   const grid = p => { const n = p === M.horizonte && (p.max-p.min)/p.step <= base*1.6 ? Math.round((p.max-p.min)/p.step) : base, g = [];
     for(let i=0;i<=n;i++){ let x = p.min + (p.max-p.min)*i/n; if(p === M.horizonte) x = snap(p, x); g.push(x); } return g; };
   const gx = grid(dx), gy = grid(dy), E = gx.map(x => gy.map(y => ev({[dx.id]:x, [dy.id]:y})));
@@ -626,7 +653,7 @@ function sens(){
   $('torTitle').textContent = 'Tornado: o que mais mexe no ' + M.principal.nome;
   document.querySelectorAll('#torSel button').forEach(b => b.classList.toggle('on', +b.dataset.d === S.tor));
   const dl = S.tor, v0 = ev().v, list = sliders().filter(p => p !== M.horizonte);
-  const items = list.map(p => { const x = pv(p), d = x === 0 ? dl*(p.max-p.min) : Math.abs(x)*dl; const lo = x - d, hi = x + d;
+  const items = list.map(p => { const x = pv(p), d = p.dShock ? p.dShock*dl/0.1 : x === 0 ? dl*(p.max-p.min) : Math.abs(x)*dl; const lo = x - d, hi = x + d;
     return {p, lo, hi, a: ev({[p.id]:lo}).v, b: ev({[p.id]:hi}).v}; }).map(it => Object.assign(it, {span: Math.abs(it.b - it.a)})).sort((x,y) => y.span - x.span);
   const {c, w, h} = ctxOf($('cTor'), Math.max(160, 36 + items.length*30)); c.font = '12.5px ' + css('--font');
   const fit = (t, mw) => { if(c.measureText(t).width <= mw) return t; while(t.length > 4 && c.measureText(t + '…').width > mw) t = t.slice(0, -1); return t + '…'; };
@@ -644,11 +671,11 @@ function sens(){
     c.fillStyle = rgba(it.p.col, .45); c.fillRect(X(Math.min(v0, it.a)), y+rh*.2, Math.abs(X(it.a)-X(v0)), rh*.6);
     c.fillStyle = it.p.col; c.fillRect(X(Math.min(v0, it.b)), y+rh*.2, Math.abs(X(it.b)-X(v0)), rh*.6);
     c.fillStyle = ink; c.textAlign = 'right'; c.textBaseline = 'middle'; c.font = '12.5px ' + css('--font'); c.fillText(fit(it.p.nome, L-12), L-8, y+rh/2); });
-  $('torLeg').innerHTML = '<span>Cor clara: parâmetro −' + nf(dl*100, 0) + '%. Cor forte: +' + nf(dl*100, 0) + '% (se o valor atual é 0, ±' + nf(dl*100, 0) + '% do intervalo).</span><span>Tracejado: valor atual' + (z0 ? '. Linha vermelha: zero' : ' (' + esc(fmtR(M.principal, v0)) + ')') + '.</span>';
+  $('torLeg').innerHTML = '<span>' + (M.profile === 'risco' ? 'Cor clara: choque negativo. Cor forte: choque positivo (' + (dl > 0.1 ? '±20%, ±1 p.p., ±30 dias' : '±10%, ±0,5 p.p., ±15 dias') + ').' : 'Cor clara: parâmetro −' + nf(dl*100, 0) + '%. Cor forte: +' + nf(dl*100, 0) + '% (se o valor atual é 0, ±' + nf(dl*100, 0) + '% do intervalo).') + '</span><span>Tracejado: valor atual' + (z0 ? '. Linha vermelha: zero' : ' (' + esc(fmtR(M.principal, v0)) + ')') + '.</span>';
   let tb = '<tr><th>Parâmetro</th><th>Atual</th><th>Crítico</th><th>Margem</th><th class="tp">Tipo</th></tr>';
-  sliders().forEach(p => { const cr = critical(p), x = pv(p), m = cr == null || x === 0 ? null : (x - cr)/x;
+  sliders().forEach(p => { const cr = critical(p), x = pv(p), m = cr == null ? null : p.dShock ? (x - cr)/p.dShock*0.1 : x === 0 ? null : (x - cr)/x;
     const tp = esc(TIPO[p.tipo] || p.tipo || '—');
-    tb += '<tr><td><span style="color:'+p.col+';font-weight:600">'+esc(p.nome)+'</span><span class="tpm">'+tp+'</span></td><td>'+esc(fmtP(p, x))+'</td><td>'+(cr == null ? '<span class="muted">não chega a zero</span>' : esc(fmtP(p, cr)) + (critFar(p) ? ' <span class="far" title="Fora dos limites da barra">fora da barra</span>' : ''))+'</td><td class="'+(m == null ? '' : v0 >= 0 ? 'pos' : 'neg')+'">'+(m == null ? '—' : nf(Math.abs(m)*100, 1) + '%')+'</td><td class="tp">'+tp+'</td></tr>'; });
+    tb += '<tr><td><span style="color:'+p.col+';font-weight:600">'+esc(p.nome)+'</span><span class="tpm">'+tp+'</span></td><td>'+esc(fmtP(p, x))+'</td><td>'+(cr == null ? '<span class="muted">não chega a zero</span>' : esc(fmtP(p, cr)) + (critFar(p) ? ' <span class="far" title="Fora dos limites da barra">fora da barra</span>' : ''))+'</td><td class="'+(m == null ? '' : v0 >= 0 ? 'pos' : 'neg')+'">'+(m == null ? '—' : p.dShock ? esc(fmtP(p, Math.abs(cr - x)).replace(/^\+/, '')) : nf(Math.abs(m)*100, 1) + '%')+'</td><td class="tp">'+tp+'</td></tr>'; });
   $('tCrit').innerHTML = tb;
 }
 $('torSel').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if(b){ S.tor = +b.dataset.d; sens(); } });
@@ -716,9 +743,11 @@ window.addEventListener('hashchange', () => setTab(location.hash.slice(1)));
 // quick: só o que se vê enquanto arrastas; full: zonas das barras e o resto, quando paras
 let raf = 0, idle = 0;
 function quick(){ if(!M) return; paintParams(false); headline(verdict()); if(S.tab === 'modelo') drawStage(); if(window.VPP) VPP.quick(); }
-function full(){ if(!M) return; clearTimeout(idle); quick(); paintParams(true);
+function lineHint(){ const x = $('hlX'); if(!x) return; const c = linhas(); x.hidden = !c; if(!c) return; const d = c.b.v - c.a.v;
+  x.innerHTML = 'Alínea h) · 2 linhas <b>' + esc(fmtR(M.principal, c.a.v)) + '</b> · 3 linhas <b>' + esc(fmtR(M.principal, c.b.v)) + '</b> · 3.ª linha <b class="' + (d >= 0 ? 'up' : 'dn') + '">' + (d >= 0 ? '+' : '−') + esc(meur(Math.abs(d))) + '</b>'; }
+function full(){ if(!M) return; clearTimeout(idle); quick(); lineHint(); paintParams(true);
   if(S.tab === 'sens') sens(); else if(S.tab === 'cen') cenarios(); else if(S.tab === 'calc') calc(); else if(S.tab === 'mais') mais(); if(window.VPP) VPP.full(); }
-function update(){ if(!raf) raf = requestAnimationFrame(() => { raf = 0; quick(); }); clearTimeout(idle); idle = setTimeout(full, TEVAL > 1 ? 260 : 120); }
+function update(){ ZQ = []; clearTimeout(ZT); if(!raf) raf = requestAnimationFrame(() => { raf = 0; quick(); }); clearTimeout(idle); idle = setTimeout(full, TEVAL > 1 ? 260 : 120); }
 if(window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if(M) full(); });
 window.addEventListener('resize', () => { if(M){ measure(); quick(); } });
 
@@ -726,7 +755,7 @@ window.addEventListener('resize', () => { if(M){ measure(); quick(); } });
 if(window.VP_EMBED){ try { const bin = atob(window.VP_EMBED), u = new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i] = bin.charCodeAt(i);
   $('empty').hidden = true; load({name: window.VP_EMBED_NAME || 'modelo.xlsx', arrayBuffer: async () => u.buffer}); } catch(e){ console.error(e); $('empty').hidden = false; } }
 /* ---------- API para o modo apresentação (js/present.js) ---------- */
-Object.defineProperties(window.VP, Object.getOwnPropertyDescriptors({ get M(){ return M }, get FILE(){ return FILE }, get BOOK(){ return BOOK }, S, get C(){ return C }, set C(x){ C = x }, $, ev, pv, setV, rv, P, nval, sliders, critical, critFar, zoneOf, critApprox,
+Object.defineProperties(window.VP, Object.getOwnPropertyDescriptors({ get M(){ return M }, get FILE(){ return FILE }, get BOOK(){ return BOOK }, S, get C(){ return C }, set C(x){ C = x }, $, ev, pv, setV, linhas, rv, P, nval, sliders, critical, critFar, zoneOf, critApprox,
   fmtP, fmtR, pct, pp, meur, nf, nfg, esc, css, rgba, short, TIPO, verdict, quick, full, update, go, setFocus, setGroup, surfData, tangent, draw3, draw2, gridZ, stopAnim,
   isBase, resetBase, withOv, axisFmt, ticks, ctxOf, openProd, snap }));
 })();

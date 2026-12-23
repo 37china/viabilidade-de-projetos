@@ -91,6 +91,19 @@ Em **Mais → Simulador** escolhes o critério principal (por exemplo, o VAL do 
 
 **Limites:** fórmulas com funções que a app não calcula ficam com o valor guardado pelo Excel e não reagem às barras (a app diz quais são). As tabelas de dados ficam com os valores guardados; a sensibilidade é feita pela app. As referências circulares fecham com o último valor do Excel.
 
+## Modelos com uma folha `Risco`
+
+Se o Excel tiver uma folha `Risco` com uma tabela de choques (colunas «Variável de risco», «Choque manual», «Choque efetivo», «Unidade» e as colunas dos cenários), a app usa-a diretamente, sem precisar das folhas `Parametros` e `Resultados`:
+
+- cada linha da tabela passa a uma barra, com o choque em %, p.p. ou dias, e o intervalo da tabela de sensibilidade da mesma folha;
+- as colunas de cenário e a linha «Probabilidade» passam ao separador Cenários;
+- o bloco «Resultados do modelo…» dá o VAL principal, a TIR e os outros indicadores;
+- se a célula «Modelo ativo» apontar para um interruptor de linhas (2 ou 3), a app mostra os dois casos lado a lado e o valor da 3.ª linha (VAL3 − VAL2);
+- se nenhum choque mexer no VAL (a folha não está ligada ao modelo), a app avisa e desliga as barras e os cenários;
+- células com ligações a outros ficheiros ficam no último valor guardado, com aviso.
+
+As referências circulares são calculadas como no cálculo iterativo do Excel: repete-se até os valores estabilizarem.
+
 ## Folhas opcionais, para controlar o simulador
 
 Se as colunas Mín e Máx estiverem vazias, a barra usa um intervalo automático (±30%, ±50% nas percentagens) e a app avisa. Para uma apresentação, escrevam intervalos justificados.
@@ -173,6 +186,7 @@ js/formula.js         tokenizador e parser de fórmulas do Excel
 js/engine.js          livro em memória e avaliação das fórmulas
 js/xlsx.js            leitura e escrita de .xlsx (zip + XML) sem bibliotecas
 js/contract.js        leitura das folhas Parametros, Resultados, Cenarios e Series
+js/risco.js           leitura de modelos com uma folha Risco (tabela de choques e cenários)
 js/app.js             ecrãs, gráficos e interação
 js/present.js         modo apresentação, «E se…?», caso base e ecrã projetor/portátil
 exemplos/             Excel de exemplo (caso público do Handout III)

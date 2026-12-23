@@ -3,33 +3,59 @@
 'use strict';
 const {ERR, isErr, num, str, bool, cmpVals, parse, addr} = root.FX;
 
+const sameM = (a, b) => { if(!a || !b || a.length !== b.length) return false; for(let i=0;i<a.length;i++){ const x = a[i], y = b[i]; if(x === y) continue; if(x.length !== y.length) return false;
+  for(let j=0;j<x.length;j++){ const p = x[j], q = y[j]; if(p !== q && !(typeof p === 'number' && typeof q === 'number' && Math.abs(p - q) <= 1e-9*Math.max(1, Math.abs(p)))) return false; } } return true; };
 class Book {
-  constructor(){ this.sheets = new Map(); this.names = new Map(); this.gen = 1; this.order = []; this.frozen = new Map(); this.cycles = new Set(); this.dataTables = []; this.fmt = new Map(); this.cur = []; }
-  sheet(name){ let s = this.sheets.get(name); if(!s){ s = {name, cells:new Map(), maxR:0, maxC:0}; this.sheets.set(name, s); this.order.push(name); } return s; }
-  findSheet(name){ if(this.sheets.has(name)) return this.sheets.get(name); const low = name.toLowerCase(); for(const [k,v] of this.sheets) if(k.toLowerCase() === low) return v; return null; }
+  constructor(){ this.sheets = new Map(); this.names = new Map(); this.gen = 1; this.order = []; this.frozen = new Map(); this.cycles = new Set(); this.dataTables = []; this.fmt = new Map(); this.cur = []; this.rcache = new Map(); this.scache = new Map(); this.cycleHits = 0; }
+  sheet(name){ let s = this.sheets.get(name); if(!s){ s = {name, cells:new Map(), maxR:0, maxC:0}; this.sheets.set(name, s); this.order.push(name); this.scache.clear(); } return s; }
+  findSheet(name){ const s = this.sheets.get(name); if(s) return s; const h = this.scache.get(name); if(h !== undefined) return h;
+    const low = String(name).toLowerCase(); let out = null; for(const [k,v] of this.sheets) if(k.toLowerCase() === low){ out = v; break; } this.scache.set(name, out); return out; }
   setCell(sheet, r, c, cell){ const s = this.sheet(sheet); s.cells.set(r*16384 + c, cell); if(r > s.maxR) s.maxR = r; if(c > s.maxC) s.maxC = c; }
   getCell(sheet, r, c){ const s = this.findSheet(sheet); return s ? s.cells.get(r*16384 + c) : undefined; }
   // fórmula: guarda o texto e compila de forma preguiçosa
   setFormula(sheet, r, c, text, cached, dr, dc){ this.setCell(sheet, r, c, {text, dr:dr||0, dc:dc||0, ast:null, cached, gen:0, val:undefined, busy:false}); }
   setValue(sheet, r, c, v){ const cell = this.getCell(sheet, r, c); if(cell && cell.text){ cell.text = null; cell.ast = null; } this.setCell(sheet, r, c, {v}); }
-  input(sheet, r, c, v){ const cell = this.getCell(sheet, r, c); if(cell && !cell.text){ cell.v = v; } else this.setCell(sheet, r, c, {v}); this.gen++; }
+  // recálculo incremental: ao mudar um valor, só se invalidam as células que dependem dele (dependências registadas ao calcular)
+  input(sheet, r, c, v){ const cell = this.getCell(sheet, r, c);
+    if(cell && !cell.text){ if(cell.v === v) return; cell.v = v; this.dirty(cell); }
+    else { this.setCell(sheet, r, c, {v}); this.gen++; } }
+  dirty(cell){ const st = cell.deps ? [...cell.deps] : []; while(st.length){ const d = st.pop(); if(d.gen === -1) continue; d.gen = -1; if(d.deps) for(const x of d.deps) st.push(x); } }
   invalidate(){ this.gen++; }
+  // referências circulares: como o cálculo iterativo do Excel. Uma célula apanhada a meio do próprio cálculo devolve o valor da
+  // iteração anterior (no início, o valor guardado no Excel); no fim repete-se até os valores do ciclo estabilizarem.
   value(sheet, r, c){
+    if(this.cur.length || this.iterating) return this._value(sheet, r, c);
+    const h0 = this.cycleHits; this.hits = new Map(); let v = this._value(sheet, r, c);
+    if(this.cycleHits === h0) return v;
+    this.iterating = true;
+    try { // só se recalcula o ciclo em cada iteração; o resto (a jusante) fica marcado e é calculado uma vez no fim
+      for(let it = 0; it < 100 && this.hits.size; it++){
+        const hs = [...this.hits], before = hs.map(([x]) => x.m !== undefined ? x.m : x.val); this.hits = new Map();
+        for(const [x] of hs){ x.gen = -1; this.dirty(x); }
+        for(const [, a] of hs){ this.cur.length = 0; if(Array.isArray(a)) this._value(a[0], a[1], a[2]); else this.matrix(a); }
+        let moved = false; hs.forEach(([x], i) => { if(x.m !== undefined){ if(x.m !== before[i] && !sameM(x.m, before[i])) moved = true; return; } const a = before[i], b = x.val; if(typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) > 1e-9*Math.max(1, Math.abs(a)) : a !== b) moved = true; });
+        if(!moved) break; }
+      this.cur.length = 0; v = this._value(sheet, r, c); }
+    finally { this.iterating = false; this.hits = null; }
+    return v; }
+  _value(sheet, r, c){
     const cell = this.getCell(sheet, r, c); if(!cell) return null;
+    const cur = this.cur; if(cur.length){ const top = cur[cur.length - 1].cell; (cell.deps || (cell.deps = new Set())).add(top); }
     if(cell.text == null) return cell.v === undefined ? null : cell.v;
     if(cell.gen === this.gen) return cell.val;
     const key = sheet + '!' + addr(r, c);
-    if(cell.busy){ this.cycles.add(key); return cell.cached !== undefined && cell.cached !== null ? cell.cached : ERR.cycle; }
+    if(cell.busy){ this.cycleHits++; this.cycles.add(key); if(this.hits && !this.hits.has(cell)) this.hits.set(cell, [sheet, r, c]); if(cell.val !== undefined) return cell.val; return cell.cached !== undefined && cell.cached !== null ? cell.cached : ERR.cycle; }
     if(!cell.ast){
-      try { cell.ast = parse(cell.text, sheet, cell.dr, cell.dc); const bad = unknownFns(cell.ast); if(bad.length){ cell.frozenWhy = 'função não suportada: ' + bad.join(', '); } }
-      catch(e){ cell.ast = {t:'err', v:'#NAME?', msg:e.message}; cell.frozenWhy = 'fórmula que a app não consegue ler'; }
+      try { if(/\[\d+\]/.test(cell.text)) throw Object.assign(new Error('ext'), {ext:true}); cell.ast = parse(cell.text, sheet, cell.dr, cell.dc); const bad = unknownFns(cell.ast); if(bad.length){ cell.frozenWhy = 'função não suportada: ' + bad.join(', '); } }
+      catch(e){ cell.ast = {t:'err', v:'#NAME?', msg:e.message}; cell.frozenWhy = e.ext ? 'ligação a outro ficheiro' : 'fórmula que a app não consegue ler'; }
       if(cell.frozenWhy && cell.cached !== undefined && cell.cached !== null){ this.frozen.set(key, cell.frozenWhy); cell.ast = {t:'frozen'}; }
     }
     if(cell.ast.t === 'frozen'){ cell.val = cell.cached; cell.gen = this.gen; return cell.cached; }
-    cell.busy = true; this.cur.push({sheet, r, c}); let v;
+    cell.busy = true; this.cur.push({sheet, r, c, cell}); let v;
     try { v = this.ev(cell.ast, sheet); } catch(e){ v = ERR.value; }
     this.cur.pop(); cell.busy = false;
     if(v && v.t === 'rangeval') v = this.first(v);
+    if(v === null || v === undefined) v = 0; // como no Excel: =A1 com A1 vazia dá 0
     cell.val = v; cell.gen = this.gen; return v;
   }
   first(rg){ return this.value(rg.sheet, rg.r1, rg.c1); }
@@ -78,10 +104,29 @@ class Book {
   // lista de valores (para SUM, MIN, ...): intervalos ignoram texto e vazios; argumentos diretos são convertidos
   vals(args, sh, opts){ const out = []; opts = opts || {};
     for(const a of args){ const v = this.ev(a, sh);
-      if(v && v.t === 'rangeval'){ for(let r=v.r1;r<=v.r2;r++) for(let c=v.c1;c<=v.c2;c++){ const x = this.value(v.sheet, r, c); if(isErr(x)) { if(!opts.skipErr) return x; continue; } if(typeof x === 'number') out.push(x); else if(opts.all) out.push(x); } }
+      if(v && v.t === 'rangeval'){ const m = this.matrix(v); for(const row of m) for(const x of row){ if(isErr(x)) { if(!opts.skipErr) return x; continue; } if(typeof x === 'number') out.push(x); else if(opts.all) out.push(x); } }
       else { if(isErr(v)) return v; if(v == null && !opts.all) continue; const x = opts.all ? v : num(v); if(isErr(x)) return x; out.push(x); } }
     return out; }
-  matrix(v){ if(v && v.t === 'rangeval'){ const m = []; for(let r=v.r1;r<=v.r2;r++){ const row = []; for(let c=v.c1;c<=v.c2;c++) row.push(this.value(v.sheet, r, c)); m.push(row); } return m; } return [[v]]; }
+  // intervalos guardados em memória: valem enquanto nenhuma célula deles mudar (as células registam o intervalo como dependente)
+  matrix(v){ if(!(v && v.t === 'rangeval')) return [[v]];
+    const key = v.sheet + '|' + v.r1 + '|' + v.c1 + '|' + v.r2 + '|' + v.c2, cur = this.cur, top = cur.length ? cur[cur.length - 1].cell : null;
+    let rn = this.rcache.get(key); if(!rn){ rn = {gen:0, deps:new Set(), m:null, busy:false}; this.rcache.set(key, rn); }
+    if(top) rn.deps.add(top);
+    if(rn.gen === this.gen) return rn.m;
+    // intervalo lido dentro de si próprio (referência circular): como numa célula, vale a leitura anterior e entra na iteração
+    if(rn.busy && rn.m && this.hits){ this.cycleHits++; if(!this.hits.has(rn)) this.hits.set(rn, v); return rn.m; }
+    const h0 = this.cycleHits, own = !rn.busy; if(own){ rn.busy = true; cur.push({sheet:v.sheet, r:v.r1, c:v.c1, cell:rn}); }
+    // leitura rápida: valores diretos sem passar por value(); fórmulas pelo caminho normal
+    const sh = this.findSheet(v.sheet), cells = sh ? sh.cells : null, m = [];
+    const lastR = sh ? Math.min(v.r2, sh.maxR) : v.r1 - 1, blank = new Array(v.c2 - v.c1 + 1).fill(null);
+    for(let r=v.r1;r<=v.r2;r++){ if(r > lastR){ m.push(blank); continue; } // linhas abaixo da última célula da folha: vazias, partilhadas
+      const row = [], base = r*16384;
+      for(let c=v.c1;c<=v.c2;c++){ const cell = cells && cells.get(base + c);
+        if(!cell) row.push(null);
+        else if(cell.text == null){ if(own) (cell.deps || (cell.deps = new Set())).add(rn); else if(top) (cell.deps || (cell.deps = new Set())).add(top); row.push(cell.v === undefined ? null : cell.v); }
+        else row.push(this.value(v.sheet, r, c)); }
+      m.push(row); }
+    if(own){ cur.pop(); rn.busy = false; if(this.cycleHits === h0 || this.hits){ rn.m = m; rn.gen = this.gen; } else rn.gen = 0; } return m; } // 0: não guardado, mas a invalidação continua a passar por ele
   call(n, sh){
     const F = n.fn, A = n.args, E = i => this.scalar(this.ev(A[i], sh)), N = i => num(E(i));
     const lazy = FN_LAZY[F]; if(lazy) return lazy.call(this, A, sh);
@@ -93,7 +138,21 @@ class Book {
 /* critérios do tipo "<0", ">=10", "abc" */
 function crit(c){ if(typeof c === 'number' || typeof c === 'boolean') return v => cmpVals(v, c) === 0;
   const m = /^(<=|>=|<>|<|>|=)?(.*)$/.exec(String(c)); const op = m[1] || '=', raw = m[2], x = raw !== '' && !isNaN(Number(raw)) ? Number(raw) : raw;
+  // texto com * e ? (e ~ para os escapar), como no Excel: "Seg*", "?ab*"; sem distinguir maiúsculas
+  if(typeof x === 'string' && (op === '=' || op === '<>') && /[*?]/.test(x)){
+    const re = new RegExp('^' + x.replace(/~([*?~])|([*?])|([.+^${}()|[\]\\])/g, (m, e, w, sp) => e ? '\\' + e : w ? (w === '*' ? '[\\s\\S]*' : '[\\s\\S]') : '\\' + sp) + '$', 'i');
+    return v => { const t = v == null ? '' : typeof v === 'string' ? v : null; const hit = t != null && re.test(t); return op === '=' ? hit : !hit; }; }
   return v => { if(v == null) v = typeof x === 'number' ? null : ''; if(v == null) return false; const k = cmpVals(v, x); return op==='=' ? k===0 : op==='<>' ? k!==0 : op==='<' ? k<0 : op==='>' ? k>0 : op==='<=' ? k<=0 : k>=0; }; }
+// índice de igualdade sobre uma matriz guardada (SOMA.SE e CONTAR.SE com critério "=valor"): evita percorrer o intervalo em cada célula
+function eqKey(v){ return typeof v === 'number' ? 'n' + v : typeof v === 'string' ? 's' + v.toLowerCase() : typeof v === 'boolean' ? 'b' + v : null; }
+function eqIndex(m){ if(m.__idx) return m.__idx; const idx = new Map();
+  for(let r=0;r<m.length;r++){ const row = m[r]; for(let c=0;c<row.length;c++){ const k = eqKey(row[c]); if(k == null) continue; let l = idx.get(k); if(!l){ l = []; idx.set(k, l); } l.push(r, c); } }
+  Object.defineProperty(m, '__idx', {value:idx}); return idx; }
+function eqCrit(c){ // a chave do critério quando é uma igualdade simples (sem operadores nem * ?); senão null
+  let x = c; if(typeof c === 'string'){ if(/^(<=|>=|<>|<|>)/.test(c)) return null; const raw = c.replace(/^=/, ''); if(raw === '' || /[*?~]/.test(raw)) return null; x = !isNaN(Number(raw)) ? Number(raw) : raw; }
+  else if(typeof c !== 'number' && typeof c !== 'boolean') return null;
+  if(x === 0) return null; // o critério 0 também apanha células vazias: caminho normal
+  return eqKey(x); }
 function npv(r, xs){ let s = 0; for(let i=0;i<xs.length;i++) s += xs[i]/Math.pow(1+r, i+1); return s; }
 function irr(xs, guess){
   const f = r => xs.reduce((s,x,t)=>s + x/Math.pow(1+r,t), 0);
@@ -149,9 +208,12 @@ const FN = {
   SUMPRODUCT: function(A, sh){ const ms = A.map(a => this.arr(a, sh)); const R = ms[0].length, C = ms[0][0].length; let s = 0;
     for(const m of ms) if(m.length !== R || m[0].length !== C) return ERR.value;
     for(let r=0;r<R;r++) for(let c=0;c<C;c++){ let p = 1; for(const m of ms){ const v = m[r][c]; if(isErr(v)) return v; p *= typeof v === 'number' ? v : (typeof v === 'boolean' ? (v?1:0) : 0); } s += p; } return s; },
-  SUMIF: function(A, sh, E){ const rg = this.matrix(this.ev(A[0], sh)), test = crit(E(1)), sm = A.length > 2 ? this.matrix(this.ev(A[2], sh)) : rg; let s = 0;
+  SUMIF: function(A, sh, E){ const rg = this.matrix(this.ev(A[0], sh)), cv = E(1), sm = A.length > 2 ? this.matrix(this.ev(A[2], sh)) : rg; let s = 0;
+    const ek = eqCrit(cv); if(ek != null && rg.length*rg[0].length > 16){ const l = eqIndex(rg).get(ek); if(l) for(let i=0;i<l.length;i+=2){ const v = sm[l[i]] && sm[l[i]][l[i+1]]; if(isErr(v)) return v; if(typeof v === 'number') s += v; } return s; }
+    const test = crit(cv);
     for(let r=0;r<rg.length;r++) for(let c=0;c<rg[0].length;c++){ if(test(rg[r][c])){ const v = sm[r] && sm[r][c]; if(isErr(v)) return v; if(typeof v === 'number') s += v; } } return s; },
-  COUNTIF: function(A, sh, E){ const rg = this.matrix(this.ev(A[0], sh)), test = crit(E(1)); let s = 0; for(const row of rg) for(const v of row) if(test(v)) s++; return s; },
+  COUNTIF: function(A, sh, E){ const rg = this.matrix(this.ev(A[0], sh)), cv = E(1), ek = eqCrit(cv); if(ek != null && rg.length*rg[0].length > 16){ const l = eqIndex(rg).get(ek); return l ? l.length/2 : 0; }
+    const test = crit(cv); let s = 0; for(const row of rg) for(const v of row) if(test(v)) s++; return s; },
   INDEX: function(A, sh, E, N){ const m = this.matrix(this.ev(A[0], sh)); let r = A.length > 1 && A[1].t !== 'empty' ? N(1) : 1, c = A.length > 2 ? N(2) : 1;
     if(isErr(r)) return r; if(isErr(c)) return c; if(m.length === 1 && A.length === 2){ c = r; r = 1; }
     const row = m[r-1]; if(!row || row[c-1] === undefined) return ERR.ref; const v = row[c-1]; return v == null ? 0 : v; },

@@ -395,6 +395,23 @@ html.proj .pres{font-size:clamp(17px,1.35vw,24px)}
 .sline em span{color:var(--accent)}
 .sline i{width:0;height:2.1em;border-left:2px solid var(--bad);bottom:0}
 .sline i span{color:var(--bad)}
+/* passo «A 3.ª linha» */
+.s-lin{display:grid;grid-template-columns:1fr auto 1fr;gap:1.2em;align-items:center;max-width:62em;margin-top:.6em}
+.s-lin .lc{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:1.1em 1.3em;box-shadow:var(--shadow)}
+.s-lin .ln{font-size:.82em;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.s-lin .ln em{font-style:normal;letter-spacing:0;text-transform:none;font-weight:600;color:var(--accent);margin-left:.4em}
+.s-lin .lv{font-size:2.3em;font-weight:750;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin:.15em 0}
+.s-lin .lt{color:var(--muted);font-variant-numeric:tabular-nums}
+.s-lin .lop{text-align:center;padding:0 .4em}
+.s-lin .lop span{display:block;font-size:.78em;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.s-lin .lop b{display:block;font-size:1.9em;font-variant-numeric:tabular-nums;margin:.1em 0}
+.s-lin .lop small{color:var(--muted);font-size:.8em}
+.lrows{max-width:62em;margin-top:1.6em;display:grid;gap:.15em}
+.lrows div{display:grid;grid-template-columns:1fr 10em 10em;gap:1em;padding:.45em .2em;border-bottom:1px solid var(--line);font-size:.95em}
+.lrows span{color:var(--muted)} .lrows b{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+@media (max-width:760px){.s-lin{grid-template-columns:1fr}.lrows div{grid-template-columns:1fr 7em 7em}}
+.hl-w{margin-top:10px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--warn) 14%,transparent);border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);font-size:13px;line-height:1.45;max-width:46em} .hl-w b{display:block;margin-bottom:2px}
+.hl-x{margin-top:6px;font-size:13px;color:var(--muted)} .hl-x b{color:var(--ink);font-variant-numeric:tabular-nums} .hl-x .up{color:var(--good)} .hl-x .dn{color:var(--bad)}
 .sstats{display:flex;flex-wrap:wrap;gap:.8em;margin-top:4.6em}
 .sstats div{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:.6em 1em;min-width:11em}
 .sstats span{display:block;font-size:.76em;color:var(--muted)}
