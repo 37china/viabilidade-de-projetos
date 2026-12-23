@@ -440,8 +440,11 @@ function draw3(cv, H, sd, tg, opt){ opt = opt || {};
   // enquadrar a caixa: margens para os rótulos dos eixos
   const corners = []; for(const x of [-1,1]) for(const y of [-1,1]) for(const z of [ZB,ZT]) corners.push(rot3([x,y,z]));
   const bx0 = Math.min(...corners.map(q=>q[0])), bx1 = Math.max(...corners.map(q=>q[0])), by0 = Math.min(...corners.map(q=>q[1])), by1 = Math.max(...corners.map(q=>q[1]));
-  const pl = w < 500 ? 58 : 84, pr = w < 500 ? 62 : 70, pt = 22, pb = w < 500 ? 46 : 52, sc = Math.min((w-pl-pr)/(bx1-bx0), (h-pt-pb)/(by1-by0));
-  FIT = {s:sc, ox: pl + (w-pl-pr)/2 - sc*(bx0+bx1)/2, oy: pt + (h-pt-pb)/2 - sc*(by0+by1)/2};
+  // escala que não depende da rotação horizontal: a caixa não cresce nem encolhe nem salta quando se roda
+  void bx0; void bx1; void by0; void by1;
+  const pl = w < 500 ? 58 : 84, pr = w < 500 ? 62 : 70, pt = 22, pb = w < 500 ? 46 : 52, cpi = Math.cos(S.cam.pitch), spi = Math.sin(S.cam.pitch);
+  const hx = Math.SQRT2, hy = ZT*cpi + Math.SQRT2*spi, sc = Math.min((w-pl-pr)/(2*hx), (h-pt-pb)/(2*hy));
+  FIT = {s:sc, ox: pl + (w-pl-pr)/2, oy: pt + (h-pt-pb)/2};
   const ctr = proj3([0,0,ZB]);
   // chão (grelha) por baixo de tudo
   c.lineWidth = 1; c.strokeStyle = rgba(mut, .22); c.fillStyle = rgba(mut, .07);
@@ -463,7 +466,9 @@ function draw3(cv, H, sd, tg, opt){ opt = opt || {};
     // marcas: sempre as pontas do intervalo visíveis; as do meio só se não se atropelarem quando a caixa roda
     let tk = ticks(p.min, p.max, 3); if(tk.length < 2) tk = [p.min, p.max];
     const pts = tk.map(t => { const u = uOf(p, t), v = e[0].map((x,k) => k === idx ? -1 + 2*u : x); return {t, Q:proj3(v), lab:fmtP(p, t)}; }).sort((a, b) => a.Q[0] - b.Q[0] || a.Q[1] - b.Q[1]);
-    const keep = []; pts.forEach(q => { const prev = keep[keep.length - 1], need = c.measureText(q.lab).width*Math.max(.35, Math.abs(B[0]-A[0])/(Math.hypot(B[0]-A[0], B[1]-A[1]) || 1)) + 12; if(!prev || Math.hypot(q.Q[0]-prev.Q[0], q.Q[1]-prev.Q[1]) >= Math.max(need, 16)) keep.push(q); });
+    // prioridade às pontas (mostram o intervalo); as do meio só se couberem
+    const order = pts.length > 2 ? [pts[0], pts[pts.length - 1], ...pts.slice(1, -1)] : pts, cosA = Math.abs(B[0]-A[0])/(Math.hypot(B[0]-A[0], B[1]-A[1]) || 1), keep = [];
+    order.forEach(q => { const need = Math.max(16, c.measureText(q.lab).width*Math.max(.35, cosA) + 12); if(keep.every(k => Math.hypot(q.Q[0]-k.Q[0], q.Q[1]-k.Q[1]) >= need)) keep.push(q); });
     keep.forEach(({Q}) => { c.strokeStyle = p.col; c.lineWidth = 1.2; c.beginPath(); c.moveTo(Q[0],Q[1]); c.lineTo(Q[0]+ox*5, Q[1]+oy*5); c.stroke(); });
     later.push(() => { const tickTxt = []; // os valores pintam-se no fim, depois de ver se algum fica por baixo do nome do eixo
       c.font = (small ? '600 11px ' : '600 12px ') + font; c.textAlign = al; c.textBaseline = bl; const tw = Math.min(w*(small ? .5 : .42), 240), lab = fit(p.nome, tw), lw = c.measureText(lab).width;
@@ -481,11 +486,11 @@ function draw3(cv, H, sd, tg, opt){ opt = opt || {};
   const fc = [[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y]) => ({x, y, q:proj3([x,y,ZB])})).sort((u,v) => u.q[0] - v.q[0])[0];
   { const A = proj3([fc.x,fc.y,ZB]), B = proj3([fc.x,fc.y,ZT]), fz = m === 'p' ? axisFmt(M.principal) : (v => nf(v*100, 0) + ' p.p.');
     c.strokeStyle = rgba(ink, .55); c.lineWidth = 1.2; c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(B[0],B[1]); c.stroke();
-    const zt = ticks(zlo, zhi, 4).map(t => ({t, Q:proj3([fc.x,fc.y,Zm(t)])}));
+    const zt = []; ticks(zlo, zhi, 4).map(t => ({t, Q:proj3([fc.x,fc.y,Zm(t)])})).forEach(q => { const pv0 = zt[zt.length - 1]; if(!pv0 || Math.abs(q.Q[1] - pv0.Q[1]) >= 14 || Math.abs(q.t) < 1e-12) { if(pv0 && Math.abs(q.Q[1] - pv0.Q[1]) < 14) zt.pop(); zt.push(q); } }); // vista de cima: menos valores, sem se encavalitarem
     zt.forEach(({Q}) => { c.strokeStyle = rgba(ink,.55); c.beginPath(); c.moveTo(Q[0],Q[1]); c.lineTo(Q[0]-5,Q[1]); c.stroke(); });
     later.push(() => { c.font = (w < 500 ? '10.5px ' : '11.5px ') + font; c.textAlign = 'right'; c.textBaseline = 'middle'; zt.forEach(({t, Q}) => halo(fz(t), Q[0]-8, Q[1], Math.abs(t) < 1e-12 ? ink : mut));
       c.font = '600 12px ' + font; c.textBaseline = 'bottom'; const zl = m === 'p' ? mName(m) : mName(m) + ' − taxa', zw = c.measureText(zl).width;
-      c.textAlign = 'left'; halo(zl, clamp(B[0] - zw/2, 4, w - 4 - zw), Math.max(14, B[1]-8), ink); }); }
+      void zw; c.textAlign = 'left'; c.textBaseline = 'top'; halo(zl, 6, 4, ink); }); } // nome do eixo vertical sempre no canto: não anda com a rotação
   // superfície e plano tangente (pintor)
   const polys = [], P3 = (i, j) => [-1 + 2*uOf(dx, gx[i]), -1 + 2*uOf(dy, gy[j]), Zm(G[i][j])];
   for(let i=0;i<nx;i++) for(let j=0;j<ny;j++){ const q = [P3(i,j), P3(i+1,j), P3(i+1,j+1), P3(i,j+1)], v = (G[i][j]+G[i+1][j]+G[i+1][j+1]+G[i][j+1])/4;
@@ -505,9 +510,10 @@ function draw3(cv, H, sd, tg, opt){ opt = opt || {};
   c.fillStyle = rgba(ink,.35); c.beginPath(); c.arc(Pf[0],Pf[1],3,0,7); c.fill();
   const arr = (v, col, lab) => { const A = proj3([xP,yP,zP]), B = proj3([xP+v[0], yP+v[1], zP+v[2]]); if(Math.hypot(B[0]-A[0], B[1]-A[1]) < 8) return; c.strokeStyle = col; c.lineWidth = 3; c.beginPath(); c.moveTo(A[0],A[1]); c.lineTo(B[0],B[1]); c.stroke();
     const ang = Math.atan2(B[1]-A[1], B[0]-A[0]); c.fillStyle = col; c.beginPath(); c.moveTo(B[0],B[1]); c.lineTo(B[0]-10*Math.cos(ang-.4), B[1]-10*Math.sin(ang-.4)); c.lineTo(B[0]-10*Math.cos(ang+.4), B[1]-10*Math.sin(ang+.4)); c.closePath(); c.fill();
-    c.font = '600 12px ' + font; c.textAlign = 'center'; c.textBaseline = 'middle'; const tx = B[0] + 16*Math.cos(ang), ty = B[1] + 16*Math.sin(ang);
+    c.font = '600 12px ' + font; c.textAlign = 'center'; c.textBaseline = 'middle'; let tx = B[0] + 16*Math.cos(ang), ty = B[1] + 16*Math.sin(ang);
+    if(arrLab && Math.abs(tx - arrLab[0]) < 40 && Math.abs(ty - arrLab[1]) < 16){ ty = arrLab[1] + (ty >= arrLab[1] ? 16 : -16); } arrLab = [tx, ty]; // os dois rótulos não se tapam
     c.lineWidth = 3; c.strokeStyle = rgba(css('--surface'), .85); c.strokeText(lab, tx, ty); c.fillText(lab, tx, ty); };
-  if(!opt.noTan){ arr([.42, 0, an*.42], dx.col, '∂/∂x'); arr([0, .42, bn*.42], dy.col, '∂/∂y'); }
+  let arrLab = null; if(!opt.noTan){ arr([.42, 0, an*.42], dx.col, '∂/∂x'); arr([0, .42, bn*.42], dy.col, '∂/∂y'); }
   c.fillStyle = '#e5304d'; c.beginPath(); c.arc(Pp[0],Pp[1],5.5,0,7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.stroke();
   c.font = '600 13px ' + font; c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineWidth = 3; c.strokeStyle = rgba(css('--surface'), .85); c.strokeText('P', Pp[0]+9, Pp[1]-10); c.fillStyle = ink; c.fillText('P', Pp[0]+9, Pp[1]-10);
   C.pick = null; C.rot = true;
